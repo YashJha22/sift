@@ -1,21 +1,25 @@
 # Sift
 
-Sift audits and compresses verbose LLM prompts, checks that schema and formatting rules survive, scans public GitHub repositories for hardcoded prompts, and estimates monthly API spend, GPU energy (Wh), and CO2 savings.
+Most *Rethinking Waste* tools sort physical trash. Sift targets invisible **AI compute waste**: the redundant prompt tokens, unnecessary GPU watt-hours, and over-provisioned frontier model calls buried inside modern LLM apps.
+
+## Judge Demo Flow (60 Seconds)
+
+1. Click **retrieval with citations** (or paste a bloated prompt) to see animated red-pen cuts, yellow protected-rule highlights (`ONLY`, `[doc_id]`, `INSUFFICIENT_CONTEXT`), and live monthly/annual + model-routing savings.
+2. Drag the **Calls per month** slider to watch spend, energy (`Wh`/`kWh`), CO2, and smartphone-charge equivalents recalculate live, then click **Test both prompts** to verify parity.
+3. Open **Scan repo** to audit hardcoded prompts in any public GitHub repository, or click **Copy CI gate YAML** to enforce token budgets in GitHub Actions.
 
 ## What It Does
 
-- **Prompt audit & markup (`POST /api/optimize`):** Counts tokens with `tiktoken` (`cl100k_base`), strips filler via Gemini 2.5 Flash (or deterministic offline compression), renders a red-pen diff with highlighted protected rules (JSON keys, numbers, `[doc_id]` citations), and logs runs to SQLite.
-- **Tool-aware model routing:** Classifies prompt capabilities and recommends the right-sized model inside Antigravity, OpenAI, Codex, Claude Code, Cursor, Windsurf, Copilot, Gemini, or Direct API.
-- **A/B output parity (`POST /api/verify`):** Runs a sample input through both the original and compressed prompts side by side (falls back to structural constraint parity when offline or rate-limited).
-- **GitHub repo scanner (`POST /api/scan-repo`):** Extracts hardcoded prompts from public `.py`, `.ts`, and `.js` files (strict `github.com` SSRF guard) and aggregates repo-wide token and energy waste.
-- **CI gate & audit export (`GET /api/export`):** Copies a drop-in GitHub Actions token-budget workflow and exports formula-safe CSV logs.
+- **Prompt audit & markup (`POST /api/optimize`):** Counts tokens with `tiktoken` (`cl100k_base`), strips filler via Gemini 2.5 Flash (or deterministic offline rules), renders a proofreader diff with protected-rule checks, and logs runs to SQLite.
+- **Tool-aware model routing:** Classifies prompt capabilities and quantifies combined compression + tier-downgrade savings across Antigravity, OpenAI, Codex, Claude Code, Cursor, Windsurf, Copilot, Gemini, and Direct API.
+- **A/B output parity (`POST /api/verify`):** Runs a sample input through both prompts side by side (falls back honestly to constraint checking when offline or rate-limited).
+- **GitHub repo scanner (`POST /api/scan-repo`):** Uses Python `ast` and comment-stripped JS/TS extraction (strict `github.com` SSRF guard, bounded concurrency, optional `GITHUB_TOKEN`).
+- **CI gate & audit export (`GET /api/export`):** Generates a real `jq`-enforced GitHub Actions token-budget workflow and streams formula-safe CSV logs.
 
-## Security
+## Methodology & Security
 
-- `GEMINI_API_KEY` sent via `x-goog-api-key` header, never in URLs or client code.
-- Top-level `systemInstruction` role separation and `maxOutputTokens` caps (OWASP LLM 2025).
-- Proxy-aware per-IP rate limiting (20 req/min) with stale-bucket pruning.
-- Strict CSP (`default-src 'self'`), `nosniff`, `DENY` framing, and CSV formula escaping.
+- **Planning estimates:** `0.35 Wh` per `1,000` prompt tokens and `400 g CO2e / kWh` global average grid intensity (~`12 Wh` per smartphone charge).
+- **Security (OWASP LLM 2025):** `GEMINI_API_KEY` sent via `x-goog-api-key` header only, `systemInstruction` role separation with delimiter sanitization, `maxOutputTokens` caps, proxy-aware rate limiting (20 req/min) with stale-bucket pruning, strict CSP (`default-src 'self'`), and CSV formula escaping.
 
 ## Env Vars
 
@@ -23,17 +27,12 @@ Sift audits and compresses verbose LLM prompts, checks that schema and formattin
 - `GITHUB_TOKEN` (optional): raises the GitHub repo scanner limit from 60 to 5,000 req/hr.
 - `SIFT_DATABASE_URL` (optional): SQLAlchemy DB URL (defaults to `./sift.db`).
 
-## Run Locally
+## Run Locally & Test
 
 `requirements.txt` is kept for Render builds (`render.yaml`); `pyproject.toml` holds `pytest` and `ruff` config.
 
 ```bash
 pip install -r requirements.txt
 uvicorn sift.app:app --reload --port 8000
-```
-
-## Tests
-
-```bash
 pytest
 ```
