@@ -93,3 +93,83 @@ class ModelAdviceOut(BaseModel):
 class ScanRepoRequest(BaseModel):
     repo_url: str = Field(..., min_length=15, max_length=300)
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
+    model_preset: str = Field(default="gpt-4o")
+    cost_per_1m_tokens: float | None = Field(default=None, ge=0.05, le=100.0)
+
+
+class OptimizeResponse(BaseModel):
+    id: int
+    original_tokens: int
+    optimized_tokens: int
+    tokens_saved: int
+    reduction_pct: float
+    tokenizer: str
+    optimized_prompt: str
+    recommended_model: str
+    model_advice: ModelAdviceOut
+    monthly_usd_saved: float
+    monthly_wh_saved: float
+    monthly_co2_saved_g: float
+    notes: str
+    constraints: ConstraintCheck
+    diff: list[DiffSegment]
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.post("/api/optimize", response_model=OptimizeResponse)
+async def optimize_endpoint(
+    req: OptimizeRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> OptimizeResponse:
+    enforce_rate_limit(request)
+    orig_tok, tokenizer = count_tokens(req.prompt)
+    try:
+        opt_prompt, rec_model, notes = await compress_prompt(req.prompt)
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Upstream compression service failed.") from exc
+
+    opt_tok, _ = count_tokens(opt_prompt)
+    saved = max(0, orig_tok - opt_tok)
+    price = resolve_price(req.model_preset, req.cost_per_1m_tokens)
+    savings = compute_savings(saved, req.monthly_calls, price)
+    advice = classify_task_and_model(req.prompt)
+    constraints = verify_constraints(req.prompt, opt_prompt)
+    diff = build_word_diff(req.prompt, opt_prompt)
+
+    run = OptimizationRun(
+        original_prompt=req.prompt,
+        optimized_prompt=opt_prompt,
+        original_tokens=orig_tok,
+        optimized_tokens=opt_tok,
+        tokens_saved=saved,
+        monthly_calls=req.monthly_calls,
+        monthly_usd_saved=savings.usd,
+        monthly_wh_saved=savings.wh,
+        monthly_co2_saved_g=savings.co2_g,
+        preservation_pct=constraints["score_pct"],
+        recommended_model=rec_model,
+        notes=notes,
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+
+    return OptimizeResponse(
