@@ -173,3 +173,103 @@ async def optimize_endpoint(
     db.refresh(run)
 
     return OptimizeResponse(
+        id=run.id,
+        original_tokens=orig_tok,
+        optimized_tokens=opt_tok,
+        tokens_saved=saved,
+        reduction_pct=round((saved / orig_tok) * 100.0, 1) if orig_tok else 0.0,
+        tokenizer=tokenizer,
+        optimized_prompt=opt_prompt,
+        recommended_model=rec_model,
+        model_advice=ModelAdviceOut(
+            task_type=advice.task_type,
+            capabilities=advice.capabilities,
+            recommended_model=advice.recommended_model,
+            rationale=advice.rationale,
+        ),
+        monthly_usd_saved=savings.usd,
+        monthly_wh_saved=savings.wh,
+        monthly_co2_saved_g=savings.co2_g,
+        notes=notes,
+        constraints=ConstraintCheck(**constraints),
+        diff=[DiffSegment(**seg) for seg in diff],
+    )
+
+
+@app.post("/api/scan-repo")
+async def scan_repo_endpoint(req: ScanRepoRequest, request: Request) -> JSONResponse:
+    enforce_rate_limit(request)
+    try:
+        report = await scan_github_repo(
+            req.repo_url,
+            req.monthly_calls,
+            req.model_preset,
+            req.cost_per_1m_tokens,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Failed to fetch repository from GitHub.") from exc
+    return JSONResponse(report)
+
+
+@app.get("/api/history")
+async def history_endpoint(db: Session = Depends(get_db)) -> JSONResponse:
+    runs = db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).limit(25).all()
+    return JSONResponse({
+        "totals": {
+            "runs": len(runs),
+            "tokens_saved": sum(r.tokens_saved for r in runs),
+            "monthly_usd_saved": round(sum(r.monthly_usd_saved for r in runs), 2),
+            "monthly_wh_saved": round(sum(r.monthly_wh_saved for r in runs), 2),
+            "monthly_co2_saved_g": round(sum(r.monthly_co2_saved_g for r in runs), 1),
+        },
+        "runs": [
+            {
+                "id": r.id,
+                "original_tokens": r.original_tokens,
+                "optimized_tokens": r.optimized_tokens,
+                "tokens_saved": r.tokens_saved,
+                "monthly_usd_saved": r.monthly_usd_saved,
+                "monthly_co2_saved_g": r.monthly_co2_saved_g,
+                "preservation_pct": r.preservation_pct,
+                "recommended_model": r.recommended_model,
+                "optimized_prompt": r.optimized_prompt[:140],
+            }
+            for r in runs
+        ],
+    })
+
+
+@app.delete("/api/history/{run_id}")
+async def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict[str, int]:
+    run = db.get(OptimizationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    db.delete(run)
+    db.commit()
+    return {"deleted": run_id}
+
+
+@app.get("/api/export")
+async def export_csv(db: Session = Depends(get_db)) -> StreamingResponse:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "id", "created_at", "original_tokens", "optimized_tokens", "tokens_saved",
+        "monthly_calls", "monthly_usd_saved", "monthly_wh_saved", "monthly_co2_saved_g",
+        "preservation_pct", "recommended_model", "optimized_prompt",
+    ])
+    for r in db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).all():
+        writer.writerow([
+            r.id, r.created_at.isoformat(), r.original_tokens, r.optimized_tokens,
+            r.tokens_saved, r.monthly_calls, r.monthly_usd_saved, r.monthly_wh_saved,
+            r.monthly_co2_saved_g, r.preservation_pct,
+            safe_csv_cell(r.recommended_model), safe_csv_cell(r.optimized_prompt),
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=sift_audit.csv"},
+    )
