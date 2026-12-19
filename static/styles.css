@@ -90,9 +90,8 @@ body {
 }
 
 .masthead-inner {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 22px 32px;
+  width: 100%;
+  padding: 24px 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
