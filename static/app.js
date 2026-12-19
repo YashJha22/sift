@@ -1,7 +1,6 @@
 const promptInput = document.getElementById("prompt-input");
 const liveChars = document.getElementById("live-chars");
 const modelSelect = document.getElementById("model-select");
-const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
 const callsInput = document.getElementById("calls-input");
 const optimizeBtn = document.getElementById("optimize-btn");
@@ -22,9 +21,9 @@ const SAMPLE_PROMPT = [
   'Do not forget to keep "summary" under 25 words and never include markdown code fences.',
 ].join("\n");
 
-document.querySelectorAll(".tab").forEach((btn) => {
+document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.tab;
     document.querySelectorAll(".view").forEach((v) => {
@@ -46,10 +45,16 @@ document.querySelectorAll(".subtab").forEach((btn) => {
 function updateLiveCount() {
   const val = promptInput.value.trim();
   const words = val ? val.split(/\s+/).length : 0;
-  liveChars.textContent = `${promptInput.value.length} chars · ${words} words`;
+  liveChars.textContent = `${words} words`;
 }
 
 promptInput.addEventListener("input", updateLiveCount);
+promptInput.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    e.preventDefault();
+    optimizeBtn.click();
+  }
+});
 
 document.getElementById("sample-btn").addEventListener("click", () => {
   promptInput.value = SAMPLE_PROMPT;
@@ -61,7 +66,7 @@ document.getElementById("sample-repo-btn").addEventListener("click", () => {
 });
 
 modelSelect.addEventListener("change", () => {
-  customPriceWrap.hidden = modelSelect.value !== "custom";
+  costInput.hidden = modelSelect.value !== "custom";
 });
 
 copyBtn.addEventListener("click", async () => {
@@ -69,8 +74,8 @@ copyBtn.addEventListener("click", async () => {
   await navigator.clipboard.writeText(text);
   copyBtn.textContent = "Copied";
   setTimeout(() => {
-    copyBtn.textContent = "Copy prompt";
-  }, 1400);
+    copyBtn.textContent = "Copy";
+  }, 1200);
 });
 
 function showError(msg) {
@@ -90,33 +95,22 @@ function renderDiff(segments) {
   });
 }
 
-function renderCaps(caps) {
-  const row = document.getElementById("out-caps");
-  row.innerHTML = "";
-  caps.forEach((cap) => {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    chip.textContent = cap;
-    row.appendChild(chip);
-  });
-}
-
 async function loadHistory() {
   const res = await fetch("/api/history");
   const data = await res.json();
 
-  document.getElementById("stat-runs").textContent = data.totals.runs;
+  document.getElementById("stat-runs").textContent = `${data.totals.runs} runs`;
   document.getElementById("tab-count").textContent = data.totals.runs;
-  document.getElementById("stat-usd").textContent = `$${data.totals.monthly_usd_saved.toFixed(2)}`;
+  document.getElementById("stat-usd").textContent = `$${data.totals.monthly_usd_saved.toFixed(2)}/mo`;
   document.getElementById("stat-wh").textContent = `${data.totals.monthly_wh_saved} Wh`;
-  document.getElementById("stat-co2").textContent = `${data.totals.monthly_co2_saved_g} g`;
+  document.getElementById("stat-co2").textContent = `${data.totals.monthly_co2_saved_g} g CO₂`;
 
   const list = document.getElementById("history-list");
   list.innerHTML = "";
   if (!data.runs.length) {
     const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = "No runs yet. Analyze a prompt in the workbench to start tracking.";
+    empty.className = "mono-dim";
+    empty.textContent = "No runs yet.";
     list.appendChild(empty);
     return;
   }
@@ -135,7 +129,7 @@ async function loadHistory() {
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.className = "link-btn";
+    delBtn.className = "del-btn";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", async () => {
       await fetch(`/api/history/${run.id}`, { method: "DELETE" });
@@ -153,12 +147,11 @@ optimizeBtn.addEventListener("click", async () => {
   showError("");
   const prompt = promptInput.value.trim();
   if (prompt.length < 10) {
-    showError("Enter a prompt with at least 10 characters.");
+    showError("Enter at least 10 characters.");
     return;
   }
 
   optimizeBtn.disabled = true;
-  optimizeBtn.textContent = "Analyzing...";
 
   const payload = {
     prompt,
@@ -183,23 +176,22 @@ optimizeBtn.addEventListener("click", async () => {
 
     emptyState.hidden = true;
     resultPanel.hidden = false;
-    document.getElementById("out-reduction").textContent = `-${data.reduction_pct}% tokens`;
-    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints kept`;
+    document.getElementById("out-tokens").textContent = `${data.original_tokens} → ${data.optimized_tokens} tok`;
+    document.getElementById("out-reduction").textContent = `-${data.reduction_pct}%`;
+    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints`;
     document.getElementById("out-prompt").textContent = data.optimized_prompt;
     document.getElementById("out-tokenizer").textContent = data.tokenizer;
-    document.getElementById("out-tokens").textContent = `${data.original_tokens} → ${data.optimized_tokens}`;
 
     const ratio = data.original_tokens
-      ? Math.max(8, Math.round((data.optimized_tokens / data.original_tokens) * 100))
+      ? Math.max(6, Math.round((data.optimized_tokens / data.original_tokens) * 100))
       : 100;
     document.getElementById("bar-fill").style.width = `${ratio}%`;
 
     document.getElementById("out-model").textContent = data.recommended_model;
-    renderCaps(data.model_advice.capabilities);
-    document.getElementById("out-rationale").textContent =
-      `${data.model_advice.task_type}: ${data.model_advice.rationale}`;
+    document.getElementById("out-caps").textContent = data.model_advice.capabilities.map((c) => `[${c}]`).join(" ");
+    document.getElementById("out-rationale").textContent = data.model_advice.rationale;
     document.getElementById("out-impact").textContent =
-      `Saves $${data.monthly_usd_saved}/mo · ${data.monthly_wh_saved} Wh · ${data.monthly_co2_saved_g} g CO₂`;
+      `-$${data.monthly_usd_saved}/mo · -${data.monthly_wh_saved} Wh · -${data.monthly_co2_saved_g} g CO₂`;
     document.getElementById("out-notes").textContent = data.notes;
     renderDiff(data.diff);
 
@@ -208,7 +200,6 @@ optimizeBtn.addEventListener("click", async () => {
     showError(`Network error: ${err.message}`);
   } finally {
     optimizeBtn.disabled = false;
-    optimizeBtn.textContent = "Analyze & Sift Prompt";
   }
 });
 
@@ -251,7 +242,7 @@ scanRepoBtn.addEventListener("click", async () => {
     const summary = document.createElement("div");
     summary.className = "repo-summary";
     summary.textContent =
-      `${data.repo}: scanned ${data.files_scanned} file(s), found ${data.prompts_found} prompt(s) · ` +
+      `${data.repo} · ${data.files_scanned} files · ${data.prompts_found} prompts · ` +
       `-${data.totals.tokens_saved} tok (-${data.totals.reduction_pct}%) · ` +
       `$${data.totals.monthly_usd_saved}/mo · ${data.totals.monthly_co2_saved_g} g CO₂`;
     repoResults.appendChild(summary);
@@ -263,19 +254,19 @@ scanRepoBtn.addEventListener("click", async () => {
       const head = document.createElement("div");
       head.className = "repo-finding-head";
 
-      const title = document.createElement("strong");
-      title.textContent = `${f.file} · ${f.symbol}`;
+      const title = document.createElement("span");
+      title.textContent = `${f.file} :: ${f.symbol}`;
 
       const badge = document.createElement("span");
-      badge.className = "pill pill-green";
-      badge.textContent = `-${f.reduction_pct}% · ${f.recommended_model}`;
+      badge.className = "delta-green";
+      badge.textContent = `-${f.reduction_pct}% → ${f.recommended_model}`;
 
       head.appendChild(title);
       head.appendChild(badge);
 
       const meta = document.createElement("p");
-      meta.className = "muted";
-      meta.textContent = `${f.task_type} (${f.capabilities.join(", ")}) — ${f.rationale}`;
+      meta.className = "route-note";
+      meta.textContent = `${f.capabilities.map((c) => `[${c}]`).join(" ")} — ${f.rationale}`;
 
       card.appendChild(head);
       card.appendChild(meta);
@@ -288,7 +279,7 @@ scanRepoBtn.addEventListener("click", async () => {
     repoError.hidden = false;
   } finally {
     scanRepoBtn.disabled = false;
-    scanRepoBtn.textContent = "Scan repository";
+    scanRepoBtn.textContent = "Scan";
   }
 });
 
