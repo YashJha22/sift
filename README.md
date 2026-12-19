@@ -20,6 +20,7 @@ Sift audits and compresses verbose LLM prompts, checks that schema and formattin
 ## Env Vars
 
 - `GEMINI_API_KEY` (optional): enables semantic compression and live parity checks via Gemini 2.5 Flash; falls back locally when unset or throttled.
+- `GITHUB_TOKEN` (optional): raises the GitHub repo scanner limit from 60 to 5,000 req/hr.
 - `SIFT_DATABASE_URL` (optional): SQLAlchemy DB URL (defaults to `./sift.db`).
 
 ## Run Locally

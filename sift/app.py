@@ -2,22 +2,26 @@ import csv
 import io
 import time
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sift.db import OptimizationRun, SessionLocal, init_db
 from sift.optimizer import (
+    MODEL_PRICING_USD_PER_1M,
     build_word_diff,
     classify_task_and_model,
     compress_prompt,
+    compute_routed_savings,
     compute_savings,
     count_tokens,
     resolve_price,
@@ -26,8 +30,14 @@ from sift.optimizer import (
 )
 from sift.scanner import scan_github_repo
 
-app = FastAPI(title="Sift", version="0.1.0")
-init_db()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Sift", version="0.1.0", lifespan=lifespan)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 SEO_DIR = Path(__file__).resolve().parent.parent / "seo"
@@ -44,8 +54,10 @@ async def add_security_headers(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'"
     )
     return resp
 
@@ -56,7 +68,6 @@ def enforce_rate_limit(request: Request) -> None:
     now = time.monotonic()
     cutoff = now - RATE_LIMIT_WINDOW_S
 
-    # Drop stale buckets so memory stays bounded under distributed traffic.
     for key in [k for k, ts in _rate_buckets.items() if not ts or ts[-1] <= cutoff]:
         del _rate_buckets[key]
 
@@ -69,8 +80,10 @@ def enforce_rate_limit(request: Request) -> None:
 
 
 def safe_csv_cell(value: object) -> object:
-    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
-        return "'" + value
+    if isinstance(value, str):
+        stripped = value.lstrip()
+        if stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + value
     return value
 
 
@@ -105,12 +118,14 @@ class ModelAdviceOut(BaseModel):
     task_type: str
     capabilities: list[str]
     recommended_model: str
+    recommended_price_per_1m: float
     rationale: str
 
 
 class ScanRepoRequest(BaseModel):
     repo_url: str = Field(..., min_length=15, max_length=300)
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
+    tool: str = Field(default="direct-api")
     model_preset: str = Field(default="gpt-4o")
     cost_per_1m_tokens: float | None = Field(default=None, ge=0.05, le=100.0)
 
@@ -128,10 +143,12 @@ class OptimizeResponse(BaseModel):
     tokens_saved: int
     reduction_pct: float
     tokenizer: str
+    mode: str
     optimized_prompt: str
     recommended_model: str
     model_advice: ModelAdviceOut
     monthly_usd_saved: float
+    routed_monthly_usd_saved: float
     monthly_wh_saved: float
     monthly_co2_saved_g: float
     notes: str
@@ -157,6 +174,11 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/config")
+async def config() -> dict:
+    return {"pricing_usd_per_1m": MODEL_PRICING_USD_PER_1M}
 
 
 @app.get("/")
@@ -197,16 +219,16 @@ async def optimize_endpoint(
 ) -> OptimizeResponse:
     enforce_rate_limit(request)
     orig_tok, tokenizer = count_tokens(req.prompt)
-    try:
-        opt_prompt, rec_model, notes = await compress_prompt(req.prompt)
-    except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="Upstream compression service failed.") from exc
+    opt_prompt, rec_model, notes, mode = await compress_prompt(req.prompt, req.tool)
 
     opt_tok, _ = count_tokens(opt_prompt)
     saved = max(0, orig_tok - opt_tok)
     price = resolve_price(req.model_preset, req.cost_per_1m_tokens)
     savings = compute_savings(saved, req.monthly_calls, price)
     advice = classify_task_and_model(req.prompt, req.tool)
+    routed_usd = compute_routed_savings(
+        orig_tok, opt_tok, req.monthly_calls, price, advice.recommended_price_per_1m
+    )
     constraints = verify_constraints(req.prompt, opt_prompt)
     diff = build_word_diff(req.prompt, opt_prompt)
     final_model = advice.recommended_model if req.tool != "direct-api" else rec_model
@@ -222,7 +244,7 @@ async def optimize_endpoint(
         monthly_wh_saved=savings.wh,
         monthly_co2_saved_g=savings.co2_g,
         preservation_pct=constraints["score_pct"],
-        recommended_model=final_model,
+        recommended_model=final_model[:120],
         notes=notes,
     )
     db.add(run)
@@ -236,15 +258,18 @@ async def optimize_endpoint(
         tokens_saved=saved,
         reduction_pct=round((saved / orig_tok) * 100.0, 1) if orig_tok else 0.0,
         tokenizer=tokenizer,
+        mode=mode,
         optimized_prompt=opt_prompt,
         recommended_model=final_model,
         model_advice=ModelAdviceOut(
             task_type=advice.task_type,
             capabilities=advice.capabilities,
             recommended_model=advice.recommended_model,
+            recommended_price_per_1m=advice.recommended_price_per_1m,
             rationale=advice.rationale,
         ),
         monthly_usd_saved=savings.usd,
+        routed_monthly_usd_saved=routed_usd,
         monthly_wh_saved=savings.wh,
         monthly_co2_saved_g=savings.co2_g,
         notes=notes,
@@ -256,14 +281,11 @@ async def optimize_endpoint(
 @app.post("/api/verify")
 async def verify_endpoint(req: VerifyParityRequest, request: Request) -> JSONResponse:
     enforce_rate_limit(request)
-    try:
-        result = await verify_output_parity(
-            req.original_prompt,
-            req.optimized_prompt,
-            req.sample_input,
-        )
-    except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="Upstream verification service failed.") from exc
+    result = await verify_output_parity(
+        req.original_prompt,
+        req.optimized_prompt,
+        req.sample_input,
+    )
     return JSONResponse(result)
 
 
@@ -276,6 +298,7 @@ async def scan_repo_endpoint(req: ScanRepoRequest, request: Request) -> JSONResp
             req.monthly_calls,
             req.model_preset,
             req.cost_per_1m_tokens,
+            req.tool,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -286,14 +309,21 @@ async def scan_repo_endpoint(req: ScanRepoRequest, request: Request) -> JSONResp
 
 @app.get("/api/history")
 async def history_endpoint(db: Session = Depends(get_db)) -> JSONResponse:
+    agg = db.query(
+        func.count(OptimizationRun.id),
+        func.coalesce(func.sum(OptimizationRun.tokens_saved), 0),
+        func.coalesce(func.sum(OptimizationRun.monthly_usd_saved), 0.0),
+        func.coalesce(func.sum(OptimizationRun.monthly_wh_saved), 0.0),
+        func.coalesce(func.sum(OptimizationRun.monthly_co2_saved_g), 0.0),
+    ).one()
     runs = db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).limit(25).all()
     return JSONResponse({
         "totals": {
-            "runs": len(runs),
-            "tokens_saved": sum(r.tokens_saved for r in runs),
-            "monthly_usd_saved": round(sum(r.monthly_usd_saved for r in runs), 2),
-            "monthly_wh_saved": round(sum(r.monthly_wh_saved for r in runs), 2),
-            "monthly_co2_saved_g": round(sum(r.monthly_co2_saved_g for r in runs), 1),
+            "runs": int(agg[0]),
+            "tokens_saved": int(agg[1]),
+            "monthly_usd_saved": round(float(agg[2]), 2),
+            "monthly_wh_saved": round(float(agg[3]), 2),
+            "monthly_co2_saved_g": round(float(agg[4]), 1),
         },
         "runs": [
             {
@@ -324,23 +354,30 @@ async def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict[str, in
 
 @app.get("/api/export")
 async def export_csv(db: Session = Depends(get_db)) -> StreamingResponse:
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow([
-        "id", "created_at", "original_tokens", "optimized_tokens", "tokens_saved",
-        "monthly_calls", "monthly_usd_saved", "monthly_wh_saved", "monthly_co2_saved_g",
-        "preservation_pct", "recommended_model", "optimized_prompt",
-    ])
-    for r in db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).all():
+    def row_stream():
+        buf = io.StringIO()
+        writer = csv.writer(buf)
         writer.writerow([
-            r.id, r.created_at.isoformat(), r.original_tokens, r.optimized_tokens,
-            r.tokens_saved, r.monthly_calls, r.monthly_usd_saved, r.monthly_wh_saved,
-            r.monthly_co2_saved_g, r.preservation_pct,
-            safe_csv_cell(r.recommended_model), safe_csv_cell(r.optimized_prompt),
+            "id", "created_at", "original_tokens", "optimized_tokens", "tokens_saved",
+            "monthly_calls", "monthly_usd_saved", "monthly_wh_saved", "monthly_co2_saved_g",
+            "preservation_pct", "recommended_model", "optimized_prompt",
         ])
-    buf.seek(0)
+        yield buf.getvalue()
+        buf.seek(0)
+        buf.truncate(0)
+        for r in db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).all():
+            writer.writerow([
+                r.id, r.created_at.isoformat(), r.original_tokens, r.optimized_tokens,
+                r.tokens_saved, r.monthly_calls, r.monthly_usd_saved, r.monthly_wh_saved,
+                r.monthly_co2_saved_g, r.preservation_pct,
+                safe_csv_cell(r.recommended_model), safe_csv_cell(r.optimized_prompt),
+            ])
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate(0)
+
     return StreamingResponse(
-        iter([buf.getvalue()]),
+        row_stream(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=sift_audit.csv"},
     )

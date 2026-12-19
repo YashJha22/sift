@@ -83,7 +83,7 @@ def test_verify_parity_offline(monkeypatch):
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["mode"] == "offline-structural"
+    assert body["mode"] == "offline-constraints"
     assert body["similarity_pct"] == 100.0
 
 
@@ -111,3 +111,6 @@ def test_seo_and_legal_routes():
     assert client.get("/privacy").status_code == 200
     assert client.get("/terms").status_code == 200
     assert client.get("/thanks").status_code == 200
+    cfg = client.get("/api/config")
+    assert cfg.status_code == 200
+    assert "gpt-4o" in cfg.json()["pricing_usd_per_1m"]
