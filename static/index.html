@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sift — The tokens worth your compute</title>
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
 </head>
 <body>
   <section class="hero-stage">
@@ -149,10 +149,34 @@
         <article class="sheet clean-sheet">
           <div class="clean-head">
             <h2>Clean copy</h2>
-            <button id="copy-btn" type="button" class="secondary-btn">Copy prompt</button>
+            <div class="clean-actions">
+              <button id="ci-copy-btn" type="button" class="secondary-btn">Copy CI gate YAML</button>
+              <button id="copy-btn" type="button" class="secondary-btn">Copy prompt</button>
+            </div>
           </div>
           <pre id="clean-text" class="clean-text"></pre>
           <p id="clean-notes" class="notes"></p>
+
+          <div class="parity-box">
+            <div class="parity-head">
+              <div>
+                <h3>Verify output parity</h3>
+                <p class="notes">Run a sample input through both prompts side by side to confirm the compressed version keeps the same behavior.</p>
+              </div>
+              <button id="verify-btn" type="button" class="secondary-btn">Test both prompts</button>
+            </div>
+            <input id="sample-input" type="text" value="My invoice #4821 was charged twice today and I need a refund." placeholder="Enter a sample user input to test both prompts..." />
+            <div id="parity-result" class="parity-grid" hidden>
+              <div class="parity-col">
+                <span class="parity-label">Original prompt output</span>
+                <pre id="parity-orig" class="parity-out"></pre>
+              </div>
+              <div class="parity-col">
+                <span class="parity-label">Compressed prompt output (<span id="parity-score"></span>)</span>
+                <pre id="parity-opt" class="parity-out"></pre>
+              </div>
+            </div>
+          </div>
         </article>
       </section>
     </section>
@@ -185,6 +209,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>
