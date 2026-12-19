@@ -514,7 +514,9 @@ optimizeBtn.addEventListener("click", async () => {
       `${data.model_advice.task_type}. ${data.model_advice.rationale}`;
 
     document.getElementById("clean-text").textContent = data.optimized_prompt;
-    document.getElementById("clean-notes").textContent = `${data.notes} Tokens counted with ${data.tokenizer}.`;
+    const engineLabel = data.mode === "gemini-2.5-flash" ? "Gemini 2.5 Flash" : "offline rules";
+    document.getElementById("clean-notes").textContent =
+      `${data.notes} Engine: ${engineLabel}. Tokens counted with ${data.tokenizer}.`;
 
     renderLedger();
     await loadHistory();

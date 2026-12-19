@@ -989,6 +989,11 @@ input[type="range"]:focus-visible {
   color: var(--forest);
 }
 
+.legal-page .secondary-btn {
+  display: inline-block;
+  margin-top: 8px;
+}
+
 .site-footer {
   max-width: 1120px;
   margin: 0 auto;

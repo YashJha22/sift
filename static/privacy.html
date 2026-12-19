@@ -6,11 +6,19 @@
   <title>Privacy Policy — Sift</title>
   <meta name="description" content="How Sift handles submitted prompts, audit history, and optional Gemini API processing." />
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=19" />
+  <link rel="stylesheet" href="/static/styles.css?v=20" />
 </head>
 <body>
   <main class="legal-page">
-    <a href="/" class="wordmark hero-brand"><span>sift</span></a>
+    <a href="/" class="wordmark hero-brand">
+      <svg class="brand-logo" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="2" y="4" width="24" height="3.2" rx="1.6" fill="#122620" />
+        <rect x="5.5" y="10.4" width="17" height="3.2" rx="1.6" fill="#122620" opacity="0.78" />
+        <rect x="9.5" y="16.8" width="9" height="3.2" rx="1.6" fill="#1b654d" />
+        <circle cx="14" cy="24" r="2.1" fill="#a63429" />
+      </svg>
+      <span>sift</span>
+    </a>
     <h1>Privacy Policy</h1>
     <p>Prompts you submit are processed to count tokens, check constraints, and compute savings. Audit results are stored locally in this instance's SQLite database and can be deleted anytime from the Ledger tab.</p>
     <p>When <code>GEMINI_API_KEY</code> is enabled on the server, prompts are sent to Google Gemini solely for compression and parity verification, with no third-party ad trackers or cross-site cookies.</p>
