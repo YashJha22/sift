@@ -1,11 +1,15 @@
+import ast
+import asyncio
+import os
 import re
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
 from sift.optimizer import (
     classify_task_and_model,
     compress_prompt,
+    compute_routed_savings,
     compute_savings,
     count_tokens,
     resolve_price,
@@ -15,11 +19,12 @@ from sift.optimizer import (
 SOURCE_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx")
 MAX_FILES = 15
 MAX_FILE_BYTES = 100_000
+_NAME_HINT = re.compile(r"(?i)(?:prompt|system|instruction)")
 
-# Match variable assignments like SYSTEM_PROMPT = """...""" or prompt = `...`
-_PROMPT_ASSIGN_RE = re.compile(
+_JS_COMMENT_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
+_JS_PROMPT_RE = re.compile(
     r"(?i)\b([a-z0-9_]*(?:prompt|system|instruction)[a-z0-9_]*)\s*(?::[^=]+)?=\s*"
-    r'(?:"""([\s\S]{40,6000}?)"""|\'\'\'([\s\S]{40,6000}?)\'\'\'|`([\s\S]{40,6000}?)`)',
+    r'(?:`([\s\S]{40,6000}?)`|"([^"\n]{40,6000})"|\'([^\'\n]{40,6000})\')'
 )
 
 
@@ -42,13 +47,52 @@ def parse_github_repo(url: str) -> tuple[str, str]:
     return owner, repo
 
 
-def extract_prompts_from_source(path: str, content: str) -> list[dict[str, str]]:
+def _extract_python_prompts(path: str, content: str) -> list[dict[str, str]]:
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return []
+
     found: list[dict[str, str]] = []
-    for m in _PROMPT_ASSIGN_RE.finditer(content):
-        var_name = m.group(1)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            text = node.value.value.strip()
+            if len(text) < 40:
+                continue
+            for target in node.targets:
+                if isinstance(target, ast.Name) and _NAME_HINT.search(target.id):
+                    found.append({"file": path, "symbol": target.id, "prompt": text})
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and isinstance(node.value, ast.Constant):
+            if isinstance(node.value.value, str) and len(node.value.value.strip()) >= 40 and _NAME_HINT.search(node.target.id):
+                found.append({"file": path, "symbol": node.target.id, "prompt": node.value.value.strip()})
+        elif isinstance(node, ast.Dict):
+            keys = [k.value if isinstance(k, ast.Constant) and isinstance(k.value, str) else "" for k in node.keys]
+            if "role" in keys and "content" in keys:
+                role_idx = keys.index("role")
+                content_idx = keys.index("content")
+                role_node = node.values[role_idx]
+                val_node = node.values[content_idx]
+                if (
+                    isinstance(role_node, ast.Constant)
+                    and role_node.value == "system"
+                    and isinstance(val_node, ast.Constant)
+                    and isinstance(val_node.value, str)
+                    and len(val_node.value.strip()) >= 40
+                ):
+                    found.append({"file": path, "symbol": "system_message", "prompt": val_node.value.strip()})
+    return found
+
+
+def extract_prompts_from_source(path: str, content: str) -> list[dict[str, str]]:
+    if path.endswith(".py"):
+        return _extract_python_prompts(path, content)
+
+    stripped = _JS_COMMENT_RE.sub("", content)
+    found: list[dict[str, str]] = []
+    for m in _JS_PROMPT_RE.finditer(stripped):
         body = (m.group(2) or m.group(3) or m.group(4) or "").strip()
         if len(body) >= 40:
-            found.append({"file": path, "symbol": var_name, "prompt": body})
+            found.append({"file": path, "symbol": m.group(1), "prompt": body})
     return found
 
 
@@ -64,7 +108,7 @@ def _prioritize_paths(tree_items: list[dict]) -> list[str]:
             for skip in ("node_modules/", "dist/", "build/", ".venv/", "test_", ".test.", ".spec.")
         )
     ]
-    # Scan files with prompt/agent/llm/ai in the path first so we hit real prompts within MAX_FILES.
+
     def score(p: str) -> int:
         low = p.lower()
         return 0 if any(k in low for k in ("prompt", "agent", "llm", "ai", "optim", "chat")) else 1
@@ -78,9 +122,15 @@ async def scan_github_repo(
     monthly_calls: int,
     model_preset: str,
     custom_price: float | None,
+    tool: str = "direct-api",
 ) -> dict:
     owner, repo = parse_github_repo(repo_url)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "sift-scanner"}
+    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
+    if gh_token:
+        headers["Authorization"] = f"Bearer {gh_token}"
+
+    sem = asyncio.Semaphore(4)
 
     async with httpx.AsyncClient(timeout=20, headers=headers) as client:
         tree_resp = await client.get(
@@ -88,43 +138,38 @@ async def scan_github_repo(
         )
         if tree_resp.status_code == 404:
             raise ValueError("Repository not found or is private.")
+        if tree_resp.status_code in (403, 429):
+            raise ValueError("GitHub API rate limit reached. Set GITHUB_TOKEN or try again shortly.")
         tree_resp.raise_for_status()
-        tree = tree_resp.json().get("tree", [])
+        paths = _prioritize_paths(tree_resp.json().get("tree", []))
 
-        paths = _prioritize_paths(tree)
-        extracted: list[dict[str, str]] = []
+        async def fetch_file(path: str) -> list[dict[str, str]]:
+            encoded = quote(path, safe="/")
+            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{encoded}"
+            async with sem:
+                resp = await client.get(raw_url)
+                if resp.status_code != 200:
+                    return []
+                return extract_prompts_from_source(path, resp.text)
 
-        for path in paths:
-            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{path}"
-            file_resp = await client.get(raw_url)
-            if file_resp.status_code != 200:
-                continue
-            extracted.extend(extract_prompts_from_source(path, file_resp.text))
+        batches = await asyncio.gather(*(fetch_file(p) for p in paths))
 
+    extracted = [item for batch in batches for item in batch][:15]
     price = resolve_price(model_preset, custom_price)
-    findings: list[dict] = []
-    total_orig = 0
-    total_opt = 0
-    total_usd = 0.0
-    total_wh = 0.0
-    total_co2 = 0.0
 
-    for item in extracted[:15]:
+    async def audit_item(item: dict[str, str]) -> dict:
         orig_tok, _ = count_tokens(item["prompt"])
-        opt_prompt, rec_model, notes = await compress_prompt(item["prompt"])
+        async with sem:
+            opt_prompt, rec_model, notes, mode = await compress_prompt(item["prompt"], tool)
         opt_tok, _ = count_tokens(opt_prompt)
         saved = max(0, orig_tok - opt_tok)
         sav = compute_savings(saved, monthly_calls, price)
-        advice = classify_task_and_model(item["prompt"])
+        advice = classify_task_and_model(item["prompt"], tool)
+        routed_usd = compute_routed_savings(
+            orig_tok, opt_tok, monthly_calls, price, advice.recommended_price_per_1m
+        )
         constraints = verify_constraints(item["prompt"], opt_prompt)
-
-        total_orig += orig_tok
-        total_opt += opt_tok
-        total_usd += sav.usd
-        total_wh += sav.wh
-        total_co2 += sav.co2_g
-
-        findings.append({
+        return {
             "file": item["file"],
             "symbol": item["symbol"],
             "original_tokens": orig_tok,
@@ -132,17 +177,24 @@ async def scan_github_repo(
             "tokens_saved": saved,
             "reduction_pct": round((saved / orig_tok) * 100.0, 1) if orig_tok else 0.0,
             "monthly_usd_saved": sav.usd,
+            "routed_monthly_usd_saved": routed_usd,
+            "monthly_wh_saved": sav.wh,
             "monthly_co2_saved_g": sav.co2_g,
             "task_type": advice.task_type,
             "capabilities": advice.capabilities,
-            "recommended_model": rec_model,
+            "recommended_model": advice.recommended_model if tool != "direct-api" else rec_model,
             "rationale": advice.rationale,
             "preservation_pct": constraints["score_pct"],
             "optimized_prompt": opt_prompt,
+            "mode": mode,
             "notes": notes,
-        })
+        }
 
+    findings = await asyncio.gather(*(audit_item(i) for i in extracted))
+    total_orig = sum(f["original_tokens"] for f in findings)
+    total_opt = sum(f["optimized_tokens"] for f in findings)
     total_saved = max(0, total_orig - total_opt)
+
     return {
         "repo": f"{owner}/{repo}",
         "files_scanned": len(paths),
@@ -152,9 +204,10 @@ async def scan_github_repo(
             "optimized_tokens": total_opt,
             "tokens_saved": total_saved,
             "reduction_pct": round((total_saved / total_orig) * 100.0, 1) if total_orig else 0.0,
-            "monthly_usd_saved": round(total_usd, 2),
-            "monthly_wh_saved": round(total_wh, 2),
-            "monthly_co2_saved_g": round(total_co2, 1),
+            "monthly_usd_saved": round(sum(f["monthly_usd_saved"] for f in findings), 2),
+            "routed_monthly_usd_saved": round(sum(f["routed_monthly_usd_saved"] for f in findings), 2),
+            "monthly_wh_saved": round(sum(f["monthly_wh_saved"] for f in findings), 2),
+            "monthly_co2_saved_g": round(sum(f["monthly_co2_saved_g"] for f in findings), 1),
         },
-        "findings": findings,
+        "findings": list(findings),
     }

@@ -17,6 +17,7 @@ def test_parse_github_repo_rejects_non_github():
 
 def test_extract_prompts_from_source():
     src = '''
+# SYSTEM_PROMPT = """This comment should never be extracted as a prompt."""
 SYSTEM_PROMPT = """You are a helpful assistant. Please classify this ticket into JSON."""
 OTHER = "short"
 '''
