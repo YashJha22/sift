@@ -3,50 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sift: mark up the prompts that waste money and energy</title>
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <title>Sift — The tokens worth your compute</title>
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
 </head>
 <body>
-  <header class="masthead">
-    <div class="masthead-inner">
-      <a href="/" class="wordmark">Sift</a>
-      <nav class="nav" role="tablist">
-        <button class="nav-item active" data-tab="optimizer" type="button">Audit a prompt</button>
-        <button class="nav-item" data-tab="scanner" type="button">Scan a repo</button>
-        <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
-      </nav>
-      <a href="/api/export" class="export-link">Export CSV</a>
-    </div>
-  </header>
-
-  <main class="page">
-    <section id="view-optimizer" class="view">
-      <div class="intro">
-        <h1>Your prompts carry words that cost money and do nothing.</h1>
-        <p>Paste one. Sift marks what can go, protects the rules that must stay, and prices the difference.</p>
+  <section class="hero-stage">
+    <header class="masthead">
+      <div class="masthead-inner">
+        <a href="/" class="wordmark">
+          <span class="grid-mark" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </span>
+          sift
+        </a>
+        <nav class="nav" role="tablist">
+          <button class="nav-item active" data-tab="optimizer" type="button">Audit prompt</button>
+          <button class="nav-item" data-tab="scanner" type="button">Scan repo</button>
+          <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
+          <a href="/api/export" class="nav-cta">Export CSV</a>
+        </nav>
       </div>
+    </header>
 
+    <div class="hero-center">
+      <p class="hero-kicker">OPEN PROMPT &amp; COMPUTE AUDITOR</p>
+      <h1 class="hero-title">
+        The tokens worth<br /><em>your compute.</em>
+      </h1>
+      <p class="hero-sub">
+        Cut wasted words from your LLM prompts, protect every rule,<br />
+        and measure the exact energy and dollars saved.
+      </p>
+
+      <form id="hero-form" class="hero-pill">
+        <input
+          id="hero-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Paste a prompt or https://github.com/owner/repo..."
+        />
+        <button id="hero-submit" type="submit" class="pill-btn">Mark it up</button>
+      </form>
+
+      <div class="hero-caption">
+        <span>Try live:</span>
+        <button class="cap-link" data-preset="support" type="button">support triage</button>
+        <button class="cap-link" data-preset="rag" type="button">retrieval with citations</button>
+        <button class="cap-link" data-preset="sql" type="button">SQL review</button>
+        <button id="hero-sample-repo" class="cap-link" type="button">scan YashJha22/sift</button>
+      </div>
+    </div>
+  </section>
+
+  <main id="workspace-anchor" class="page">
+    <section id="view-optimizer" class="view">
       <div class="sheet input-sheet">
-        <label for="prompt-input" class="field-title">Your prompt</label>
-        <textarea id="prompt-input" spellcheck="false" placeholder="Paste a system or user prompt you send to an LLM."></textarea>
-
-        <div class="presets">
-          <span>Or start from a real one:</span>
-          <button class="text-link" data-preset="support" type="button">support triage</button>
-          <button class="text-link" data-preset="rag" type="button">retrieval with citations</button>
-          <button class="text-link" data-preset="sql" type="button">SQL review</button>
+        <div class="sheet-top">
+          <label for="prompt-input" class="field-title">Your prompt</label>
           <span id="live-count" class="live-count">0 words</span>
         </div>
+        <textarea id="prompt-input" spellcheck="false" placeholder="Paste a multi-line system or user prompt you send to an LLM."></textarea>
 
         <div class="run-row">
           <label class="inline-field">
             <span>You pay for</span>
             <select id="model-select">
-              <option value="gpt-4o">GPT-4o, $2.50 per 1M tokens</option>
-              <option value="claude-3.5-sonnet">Claude 3.5 Sonnet, $3.00</option>
-              <option value="gemini-2.5-pro">Gemini 2.5 Pro, $1.25</option>
-              <option value="gpt-4o-mini">GPT-4o mini, $0.15</option>
-              <option value="custom">A custom rate</option>
+              <option value="gpt-4o">GPT-4o ($2.50 per 1M tokens)</option>
+              <option value="claude-3.5-sonnet">Claude 3.5 Sonnet ($3.00)</option>
+              <option value="gemini-2.5-pro">Gemini 2.5 Pro ($1.25)</option>
+              <option value="gpt-4o-mini">GPT-4o mini ($0.15)</option>
+              <option value="custom">Custom rate</option>
             </select>
           </label>
           <label class="inline-field" id="custom-price-wrap" hidden>
@@ -102,7 +128,7 @@
 
             <details class="method">
               <summary>How these numbers are estimated</summary>
-              <p>Tokens are counted with tiktoken (cl100k_base). Energy assumes 0.35 Wh per 1,000 tokens on datacenter GPUs, and carbon assumes 400 g CO₂ per kWh, a rough global grid average. A phone charge is 12 Wh. These are planning estimates, not measurements.</p>
+              <p>Tokens are counted with tiktoken (cl100k_base). Energy assumes 0.35 Wh per 1,000 tokens on datacenter GPUs, and carbon assumes 400 g CO₂ per kWh, a rough global grid average. A phone charge is 12 Wh.</p>
             </details>
           </aside>
         </div>
@@ -119,19 +145,15 @@
     </section>
 
     <section id="view-scanner" class="view" hidden>
-      <div class="intro">
-        <h1>Find the wasteful prompts hiding in a repository.</h1>
-        <p>Sift reads a public GitHub repo, pulls out every hardcoded prompt in its Python, TypeScript and JavaScript files, and prices the waste across all of them.</p>
-      </div>
       <div class="sheet">
-        <label for="repo-input" class="field-title">Repository address</label>
+        <div class="sheet-top">
+          <h2>Scan a public GitHub repository</h2>
+          <button id="sample-repo-btn" type="button" class="text-link">Use YashJha22/sift</button>
+        </div>
+        <p class="section-sub">Reads Python, TypeScript, and JavaScript files in a public repo, extracts hardcoded prompts, and prices the waste across all of them.</p>
         <div class="repo-form">
           <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
           <button id="scan-repo-btn" type="button" class="primary-btn">Scan repository</button>
-        </div>
-        <div class="presets">
-          <span>No repo handy?</span>
-          <button id="sample-repo-btn" type="button" class="text-link">scan this project, YashJha22/sift</button>
         </div>
         <p id="repo-error" class="error-text" hidden></p>
       </div>
@@ -139,17 +161,17 @@
     </section>
 
     <section id="view-history" class="view" hidden>
-      <div class="intro">
-        <h1>Every audit you have run.</h1>
-        <p>Saved in a local SQLite database. Nothing leaves your machine except the optional Gemini call.</p>
-      </div>
       <div class="sheet">
+        <div class="sheet-top">
+          <h2>Saved audits</h2>
+          <a href="/api/export" class="secondary-btn">Export CSV</a>
+        </div>
         <div id="history-list" class="history-list"></div>
         <p id="header-total" class="notes"></p>
       </div>
     </section>
   </main>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>
