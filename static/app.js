@@ -17,9 +17,11 @@ const quickCopyBtn = document.getElementById("quick-copy-btn");
 const ciCopyBtn = document.getElementById("ci-copy-btn");
 const verifyBtn = document.getElementById("verify-btn");
 const sampleInput = document.getElementById("sample-input");
+const parityError = document.getElementById("parity-error");
 const parityResult = document.getElementById("parity-result");
 const clearBtn = document.getElementById("clear-btn");
 
+const repoForm = document.getElementById("repo-form");
 const repoInput = document.getElementById("repo-input");
 const scanRepoBtn = document.getElementById("scan-repo-btn");
 const repoError = document.getElementById("repo-error");
@@ -190,20 +192,33 @@ function updateWordCount() {
   liveCount.textContent = `${words} ${words === 1 ? "word" : "words"}`;
 }
 
+const PRESET_SAMPLES = {
+  support: "My invoice #4821 was charged twice today and I need a refund.",
+  rag: "What is the refund window for annual plans?",
+  sql: "SELECT * FROM orders WHERE user_id = 42 ORDER BY created_at DESC;",
+};
+
 function renderLedger() {
   if (!lastResult) return;
   const calls = Number(callsSlider.value);
   callsDisplay.textContent = calls.toLocaleString();
 
   const saved = lastResult.tokens_saved * calls;
-  const month = (saved / 1_000_000) * currentPrice();
+  const price = currentPrice();
+  const month = (saved / 1_000_000) * price;
+  const targetPrice = lastResult.model_advice ? lastResult.model_advice.recommended_price_per_1m : price;
+  const origCost = (lastResult.original_tokens * calls / 1_000_000) * price;
+  const routedCost = (lastResult.optimized_tokens * calls / 1_000_000) * Math.min(price, targetPrice);
+  const routedMonth = Math.max(0, origCost - routedCost);
   const wh = (saved / 1000) * 0.35;
   const co2 = wh * 0.4;
   const phones = Math.round(wh / 12);
 
   document.getElementById("lg-month").textContent = `$${month.toFixed(2)}`;
+  document.getElementById("lg-routed").textContent = `$${routedMonth.toFixed(2)}/mo`;
   document.getElementById("lg-year").textContent = `$${(month * 12).toFixed(0)}`;
-  document.getElementById("lg-energy").textContent = `${wh.toFixed(0)} Wh`;
+  document.getElementById("lg-energy").textContent =
+    wh >= 1000 ? `${(wh / 1000).toFixed(2)} kWh` : `${wh.toFixed(0)} Wh`;
   document.getElementById("lg-co2").textContent = `${co2.toFixed(0)} g`;
   document.getElementById("lg-phones").textContent = `${phones.toLocaleString()} charges`;
 }
@@ -225,16 +240,18 @@ promptInput.addEventListener("keydown", (e) => {
 
 document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    promptInput.value = PRESETS[btn.dataset.preset];
+    const key = btn.dataset.preset;
+    promptInput.value = PRESETS[key];
+    if (PRESET_SAMPLES[key]) sampleInput.value = PRESET_SAMPLES[key];
     updateWordCount();
-    switchTab("optimizer", false);
+    switchTab("optimizer", true);
     optimizeBtn.click();
   });
 });
 
 document.getElementById("sample-repo-btn").addEventListener("click", () => {
   repoInput.value = "https://github.com/YashJha22/sift";
-  scanRepoBtn.click();
+  repoForm.requestSubmit();
 });
 
 clearBtn.addEventListener("click", () => {
@@ -243,45 +260,59 @@ clearBtn.addEventListener("click", () => {
   promptInput.focus();
 });
 
-async function copyCleanPrompt(btn, originalLabel) {
-  await navigator.clipboard.writeText(document.getElementById("clean-text").textContent || "");
-  btn.textContent = "Copied";
+async function copyText(text, btn, originalLabel) {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "Copied";
+  } catch {
+    btn.textContent = "Copy blocked";
+  }
   setTimeout(() => {
     btn.textContent = originalLabel;
-  }, 1200);
+  }, 1400);
 }
 
-copyBtn.addEventListener("click", () => copyCleanPrompt(copyBtn, "Copy prompt"));
-quickCopyBtn.addEventListener("click", () => copyCleanPrompt(quickCopyBtn, "Copy clean"));
+copyBtn.addEventListener("click", () =>
+  copyText(document.getElementById("clean-text").textContent || "", copyBtn, "Copy prompt")
+);
+quickCopyBtn.addEventListener("click", () =>
+  copyText(document.getElementById("clean-text").textContent || "", quickCopyBtn, "Copy clean")
+);
 
 ciCopyBtn.addEventListener("click", async () => {
-  const maxTokens = lastResult ? lastResult.optimized_tokens : 80;
+  const maxTokens = lastResult ? lastResult.optimized_tokens : 120;
   const yaml = [
     "name: Sift Prompt Token Budget",
     "on: [pull_request]",
     "jobs:",
     "  sift-budget:",
     "    runs-on: ubuntu-latest",
+    "    env:",
+    `      MAX_TOKENS: "${maxTokens}"`,
+    "      SIFT_URL: ${{ secrets.SIFT_URL }}",
     "    steps:",
     "      - uses: actions/checkout@v4",
-    "      - name: Check prompt token budget",
+    "      - name: Enforce prompt token budget",
     "        run: |",
-    `          curl -fsSL -X POST "$SIFT_URL/api/scan-repo" \\`,
+    '          report=$(curl -fsSL -X POST "$SIFT_URL/api/scan-repo" \\',
     '            -H "Content-Type: application/json" \\',
-    `            -d '{"repo_url":"https://github.com/'"$GITHUB_REPOSITORY"'"}' | grep -q '"prompts_found"'`,
-    `          echo "Target budget per prompt: <= ${maxTokens} tokens"`,
+    '            -d "{\"repo_url\":\"https://github.com/$GITHUB_REPOSITORY\"}")',
+    '          over=$(echo "$report" | jq --argjson max "$MAX_TOKENS" \'[.findings[] | select(.original_tokens > $max)] | length\')',
+    '          echo "Prompts exceeding $MAX_TOKENS tokens: $over"',
+    '          test "$over" -eq 0',
   ].join("\n");
-  await navigator.clipboard.writeText(yaml);
-  ciCopyBtn.textContent = "Copied YAML";
-  setTimeout(() => {
-    ciCopyBtn.textContent = "Copy CI gate YAML";
-  }, 1400);
+  await copyText(yaml, ciCopyBtn, "Copy CI gate YAML");
 });
 
 verifyBtn.addEventListener("click", async () => {
+  parityError.hidden = true;
   if (!lastResult) return;
   const testInput = sampleInput.value.trim();
-  if (testInput.length < 2) return;
+  if (testInput.length < 2) {
+    parityError.textContent = "Enter at least 2 characters of sample input.";
+    parityError.hidden = false;
+    return;
+  }
 
   verifyBtn.disabled = true;
   verifyBtn.textContent = "Testing...";
@@ -296,11 +327,19 @@ verifyBtn.addEventListener("click", async () => {
       }),
     });
     const data = await res.json();
-    if (!res.ok) return;
+    if (!res.ok) {
+      parityError.textContent = data.detail || "Could not verify output parity.";
+      parityError.hidden = false;
+      return;
+    }
+    const modeLabel = data.mode === "live-gemini" ? "live Gemini A/B" : "constraint check only";
     document.getElementById("parity-orig").textContent = data.original_output;
     document.getElementById("parity-opt").textContent = data.optimized_output;
-    document.getElementById("parity-score").textContent = `${data.similarity_pct}% match · ${data.mode}`;
+    document.getElementById("parity-score").textContent = `${data.similarity_pct}% · ${modeLabel}`;
     parityResult.hidden = false;
+  } catch (err) {
+    parityError.textContent = `Could not reach the server: ${err.message}`;
+    parityError.hidden = false;
   } finally {
     verifyBtn.disabled = false;
     verifyBtn.textContent = "Test both prompts";
@@ -375,9 +414,10 @@ async function loadHistory() {
   const res = await fetch("/api/history");
   const data = await res.json();
 
-  document.getElementById("tab-count").textContent = data.totals.runs;
-  document.getElementById("header-total").textContent = data.totals.runs
-    ? `${data.totals.runs} audits would save about $${data.totals.monthly_usd_saved.toFixed(2)} a month in total.`
+  const count = data.totals.runs;
+  document.getElementById("tab-count").textContent = count;
+  document.getElementById("header-total").textContent = count
+    ? `${count} ${count === 1 ? "audit" : "audits"} would save about $${data.totals.monthly_usd_saved.toFixed(2)} a month in total.`
     : "";
 
   const list = document.getElementById("history-list");
@@ -449,6 +489,8 @@ optimizeBtn.addEventListener("click", async () => {
 
     lastResult = data;
     proof.hidden = false;
+    parityResult.hidden = true;
+    parityError.hidden = true;
 
     const c = data.constraints;
     renderProof(data.diff, c.preserved);
@@ -485,7 +527,8 @@ optimizeBtn.addEventListener("click", async () => {
   }
 });
 
-scanRepoBtn.addEventListener("click", async () => {
+repoForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
   repoError.hidden = true;
   repoResults.hidden = true;
   const repoUrl = repoInput.value.trim();
@@ -501,6 +544,7 @@ scanRepoBtn.addEventListener("click", async () => {
   const payload = {
     repo_url: repoUrl,
     monthly_calls: Number(callsSlider.value),
+    tool: toolSelect.value,
     model_preset: modelSelect.value,
   };
   if (modelSelect.value === "custom") payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
@@ -519,13 +563,16 @@ scanRepoBtn.addEventListener("click", async () => {
     }
 
     repoResults.textContent = "";
+    const n = data.prompts_found;
     const summary = document.createElement("p");
     summary.className = "repo-summary";
     const lead = document.createElement("strong");
-    lead.textContent = `${data.repo} has ${data.prompts_found} hardcoded prompts`;
+    lead.textContent = `${data.repo} has ${n} hardcoded ${n === 1 ? "prompt" : "prompts"}`;
     summary.append(
       lead,
-      ` across ${data.files_scanned} files. Compressing them saves ${data.totals.tokens_saved} tokens per round of calls, about $${data.totals.monthly_usd_saved} a month and ${data.totals.monthly_co2_saved_g} g of CO₂.`,
+      n
+        ? ` across ${data.files_scanned} files. Compressing them saves ${data.totals.tokens_saved} tokens per round of calls, about $${data.totals.monthly_usd_saved}/mo (up to $${data.totals.routed_monthly_usd_saved}/mo routed) and ${data.totals.monthly_co2_saved_g} g CO₂.`
+        : ` across ${data.files_scanned} scanned files. Try a repo with Python/TS LLM prompt assignments.`,
     );
     repoResults.appendChild(summary);
 

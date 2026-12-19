@@ -13,7 +13,7 @@
   <link rel="preload" href="/static/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=19" />
+  <link rel="stylesheet" href="/static/styles.css?v=20" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"Sift","applicationCategory":"DeveloperApplication","description":"Audit and compress verbose LLM prompts, preserve constraints, and estimate GPU energy and cost savings."}
   </script>
@@ -44,6 +44,7 @@
           id="hero-input"
           type="text"
           autocomplete="off"
+          aria-label="Prompt or GitHub repository URL"
           placeholder="Paste a prompt or https://github.com/owner/repo..."
         />
         <button id="hero-submit" type="submit" class="pill-btn">Mark it up</button>
@@ -105,7 +106,7 @@
           </label>
           <button id="optimize-btn" type="button" class="primary-btn">Mark it up</button>
         </div>
-        <p id="error-msg" class="error-text" hidden></p>
+        <p id="error-msg" class="error-text" role="alert" hidden></p>
       </div>
 
       <section id="proof" class="proof" hidden>
@@ -142,6 +143,7 @@
 
             <dl class="rows">
               <div class="row"><dt>Saved each month</dt><dd id="lg-month"></dd></div>
+              <div class="row"><dt>If routed to suggested model</dt><dd id="lg-routed"></dd></div>
               <div class="row"><dt>Saved each year</dt><dd id="lg-year"></dd></div>
               <div class="row"><dt>GPU energy avoided</dt><dd id="lg-energy"></dd></div>
               <div class="row"><dt>Carbon avoided</dt><dd id="lg-co2"></dd></div>
@@ -182,7 +184,8 @@
               </div>
               <button id="verify-btn" type="button" class="secondary-btn">Test both prompts</button>
             </div>
-            <input id="sample-input" type="text" value="My invoice #4821 was charged twice today and I need a refund." placeholder="Enter a sample user input to test both prompts..." />
+            <input id="sample-input" type="text" aria-label="Sample input for parity test" value="My invoice #4821 was charged twice today and I need a refund." placeholder="Enter a sample user input to test both prompts..." />
+            <p id="parity-error" class="error-text" role="alert" hidden></p>
             <div id="parity-result" class="parity-grid" hidden>
               <div class="parity-col">
                 <span class="parity-label">Original prompt output</span>
@@ -205,11 +208,11 @@
           <button id="sample-repo-btn" type="button" class="text-link">Use YashJha22/sift</button>
         </div>
         <p class="section-sub">Reads Python, TypeScript, and JavaScript files in a public repo, extracts hardcoded prompts, and prices the waste across all of them.</p>
-        <div class="repo-form">
-          <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
-          <button id="scan-repo-btn" type="button" class="primary-btn">Scan repository</button>
-        </div>
-        <p id="repo-error" class="error-text" hidden></p>
+        <form id="repo-form" class="repo-form">
+          <input id="repo-input" type="url" aria-label="GitHub repository URL" placeholder="https://github.com/owner/repo" />
+          <button id="scan-repo-btn" type="submit" class="primary-btn">Scan repository</button>
+        </form>
+        <p id="repo-error" class="error-text" role="alert" hidden></p>
       </div>
       <div id="repo-results" class="repo-results" hidden></div>
     </section>
@@ -241,6 +244,6 @@
     <button id="cookie-accept" type="button" class="secondary-btn">Got it</button>
   </div>
 
-  <script src="/static/app.js?v=19"></script>
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>

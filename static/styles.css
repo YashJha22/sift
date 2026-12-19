@@ -222,6 +222,10 @@ body {
   padding: 8px 4px;
 }
 
+.hero-pill:focus-within {
+  box-shadow: 0 0 0 3px rgba(27, 101, 77, 0.22), 0 14px 36px rgba(18, 38, 32, 0.14);
+}
+
 .hero-pill input:focus {
   outline: none;
 }
@@ -709,7 +713,7 @@ input[type="range"]:focus-visible {
 }
 
 .method {
-  margin: 16px 26px 22px;
+  margin: 16px 0 0;
   padding-top: 14px;
   border-top: 1px solid var(--rule);
   font-size: 14px;
@@ -1044,15 +1048,6 @@ input[type="range"]:focus-visible {
 }
 
 @media (max-width: 900px) {
-  .masthead-inner {
-    flex-wrap: wrap;
-    padding: 16px 20px;
-    gap: 12px;
-  }
-  .nav {
-    gap: 16px;
-    flex-wrap: wrap;
-  }
   .hero-stage {
     min-height: 76vh;
   }
@@ -1062,8 +1057,20 @@ input[type="range"]:focus-visible {
   .sheet {
     padding: 22px 20px;
   }
-  .proof-grid {
+  .proof-grid,
+  .parity-grid {
     grid-template-columns: 1fr;
+  }
+  .history-row {
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+  }
+  .history-text {
+    grid-column: 1 / -1;
+  }
+  .cookie-banner {
+    flex-direction: column;
+    align-items: stretch;
   }
   .ledger {
     position: static;
@@ -1075,7 +1082,8 @@ input[type="range"]:focus-visible {
     margin-left: 0;
     width: 100%;
   }
-  select {
+  select,
+  input[type="url"] {
     min-width: 0;
     width: 100%;
   }
