@@ -69,6 +69,7 @@ def safe_csv_cell(value: object) -> object:
 class OptimizeRequest(BaseModel):
     prompt: str = Field(..., min_length=10, max_length=25_000)
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
+    tool: str = Field(default="direct-api")
     model_preset: str = Field(default="gpt-4o")
     cost_per_1m_tokens: float | None = Field(default=None, ge=0.05, le=100.0)
 
@@ -157,9 +158,10 @@ async def optimize_endpoint(
     saved = max(0, orig_tok - opt_tok)
     price = resolve_price(req.model_preset, req.cost_per_1m_tokens)
     savings = compute_savings(saved, req.monthly_calls, price)
-    advice = classify_task_and_model(req.prompt)
+    advice = classify_task_and_model(req.prompt, req.tool)
     constraints = verify_constraints(req.prompt, opt_prompt)
     diff = build_word_diff(req.prompt, opt_prompt)
+    final_model = advice.recommended_model if req.tool != "direct-api" else rec_model
 
     run = OptimizationRun(
         original_prompt=req.prompt,
@@ -172,7 +174,7 @@ async def optimize_endpoint(
         monthly_wh_saved=savings.wh,
         monthly_co2_saved_g=savings.co2_g,
         preservation_pct=constraints["score_pct"],
-        recommended_model=rec_model,
+        recommended_model=final_model,
         notes=notes,
     )
     db.add(run)
@@ -187,7 +189,7 @@ async def optimize_endpoint(
         reduction_pct=round((saved / orig_tok) * 100.0, 1) if orig_tok else 0.0,
         tokenizer=tokenizer,
         optimized_prompt=opt_prompt,
-        recommended_model=rec_model,
+        recommended_model=final_model,
         model_advice=ModelAdviceOut(
             task_type=advice.task_type,
             capabilities=advice.capabilities,
