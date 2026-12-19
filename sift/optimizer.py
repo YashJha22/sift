@@ -252,3 +252,50 @@ async def compress_prompt(prompt: str) -> tuple[str, str, str]:
     if api_key:
         return await gemini_compress(prompt, api_key)
     return rule_based_compress(prompt)
+
+
+async def run_prompt_once(system_prompt: str, sample_input: str, api_key: str) -> str:
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-2.5-flash:generateContent"
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": f"{system_prompt}\n\nINPUT:\n{sample_input}"},
+                ]
+            }
+        ],
+    }
+    headers = {"x-goog-api-key": api_key}
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.post(url, json=payload, headers=headers)
+        resp.raise_for_status()
+        return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+
+async def verify_output_parity(
+    original_prompt: str,
+    optimized_prompt: str,
+    sample_input: str,
+) -> dict:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key:
+        orig_out = await run_prompt_once(original_prompt, sample_input, api_key)
+        opt_out = await run_prompt_once(optimized_prompt, sample_input, api_key)
+        mode = "live-gemini"
+    else:
+        # Offline structural check when no API key is configured.
+        check = verify_constraints(original_prompt, optimized_prompt)
+        orig_out = f"[Offline parity check] Constraints detected: {', '.join(check['preserved']) or 'none'}"
+        opt_out = f"[Offline parity check] Constraints preserved: {check['score_pct']}% ({len(check['missing'])} missing)"
+        mode = "offline-structural"
+
+    sim = round(difflib.SequenceMatcher(None, orig_out.lower(), opt_out.lower()).ratio() * 100.0, 1)
+    return {
+        "mode": mode,
+        "similarity_pct": sim if mode == "live-gemini" else verify_constraints(original_prompt, optimized_prompt)["score_pct"],
+        "original_output": orig_out,
+        "optimized_output": opt_out,
+    }
