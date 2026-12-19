@@ -300,16 +300,16 @@ h2 {
 }
 
 .sheet {
-  background: transparent;
-  border: none;
-  border-top: 1.5px solid var(--forest);
-  border-radius: 0;
-  padding: 28px 0 36px;
-  box-shadow: none;
+  background: rgba(252, 253, 249, 0.78);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 18px;
+  padding: 28px 32px;
+  box-shadow: 0 12px 32px rgba(18, 38, 32, 0.08);
 }
 
 .input-sheet {
-  padding: 24px 0 32px;
+  padding: 24px 28px 22px;
 }
 
 .sheet-top {
@@ -351,23 +351,21 @@ textarea {
   display: block;
   width: 100%;
   min-height: 160px;
-  padding: 16px 0;
-  border: none;
-  border-top: 1px solid var(--rule-2);
-  border-bottom: 1px solid var(--rule-2);
-  border-radius: 0;
-  background: transparent;
+  padding: 16px 18px;
+  border: 1px solid rgba(18, 38, 32, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.65);
   color: var(--ink);
   font-family: var(--mono);
   font-size: 14px;
   line-height: 1.75;
   resize: vertical;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 textarea:focus {
-  background: rgba(255, 255, 255, 0.35);
-  border-bottom-color: var(--forest);
-  box-shadow: none;
+  background: rgba(255, 255, 255, 0.95);
+  border-color: var(--forest);
   outline: none;
 }
 
@@ -422,22 +420,21 @@ select,
 input[type="number"],
 input[type="url"] {
   min-width: 220px;
-  padding: 8px 4px 8px 0;
-  border: none;
-  border-bottom: 1.5px solid var(--rule-2);
-  border-radius: 0;
-  background: transparent;
+  padding: 9px 14px;
+  border: 1px solid rgba(18, 38, 32, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 14px;
+  font-size: 13.5px;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 select:focus,
 input[type="number"]:focus,
 input[type="url"]:focus {
-  background: transparent;
-  border-bottom-color: var(--forest);
-  box-shadow: none;
+  background: #ffffff;
+  border-color: var(--forest);
   outline: none;
 }
 
@@ -558,16 +555,13 @@ ins {
 .ledger {
   position: sticky;
   top: 24px;
-  padding: 28px 0 24px 32px;
-  border-top: 1.5px solid var(--forest);
-  border-left: 1px solid var(--rule-2);
-  overflow: visible;
+  padding: 26px 28px;
 }
 
 .ledger-lead {
-  padding: 0 0 20px;
+  padding: 0 0 18px;
   background: transparent;
-  border-bottom: 1px solid var(--rule-2);
+  border-bottom: 1px solid var(--rule);
 }
 
 .ledger-big {
@@ -817,12 +811,10 @@ input[type="range"]:focus-visible {
 
 .clean-text {
   margin: 0;
-  padding: 18px 0;
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--rule-2);
-  border-bottom: 1px solid var(--rule-2);
-  border-radius: 0;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(18, 38, 32, 0.1);
+  border-radius: 12px;
   font-family: var(--mono);
   font-size: 14px;
   line-height: 1.75;
