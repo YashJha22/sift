@@ -1,5 +1,5 @@
 const promptInput = document.getElementById("prompt-input");
-const liveChars = document.getElementById("live-chars");
+const liveCount = document.getElementById("live-count");
 const modelSelect = document.getElementById("model-select");
 const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
@@ -7,8 +7,8 @@ const callsSlider = document.getElementById("calls-slider");
 const callsDisplay = document.getElementById("calls-display");
 const optimizeBtn = document.getElementById("optimize-btn");
 const errorMsg = document.getElementById("error-msg");
-const emptyState = document.getElementById("empty-state");
-const resultPanel = document.getElementById("result-panel");
+const proof = document.getElementById("proof");
+const proofText = document.getElementById("proof-text");
 const copyBtn = document.getElementById("copy-btn");
 
 const repoInput = document.getElementById("repo-input");
@@ -42,26 +42,16 @@ const PRESETS = {
   ].join("\n"),
 };
 
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lastResult = null;
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    const target = btn.dataset.tab;
     document.querySelectorAll(".view").forEach((v) => {
-      v.hidden = v.id !== `view-${target}`;
+      v.hidden = v.id !== `view-${btn.dataset.tab}`;
     });
-  });
-});
-
-document.querySelectorAll(".subtab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".subtab").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const showDiff = btn.dataset.subtab === "diff";
-    document.getElementById("out-prompt").hidden = showDiff;
-    document.getElementById("out-diff").hidden = !showDiff;
   });
 });
 
@@ -70,46 +60,38 @@ function currentPrice() {
   return MODEL_PRICES[modelSelect.value] || 2.5;
 }
 
-function updateLiveCount() {
+function updateWordCount() {
   const val = promptInput.value.trim();
   const words = val ? val.split(/\s+/).length : 0;
-  liveChars.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+  liveCount.textContent = `${words} ${words === 1 ? "word" : "words"}`;
 }
 
-function renderImpactNumbers() {
+function renderLedger() {
   if (!lastResult) return;
   const calls = Number(callsSlider.value);
-  const savedTokens = lastResult.tokens_saved;
-  const totalSaved = savedTokens * calls;
-  const monthlyUsd = (totalSaved / 1_000_000) * currentPrice();
-  const annualUsd = monthlyUsd * 12;
-  const monthlyWh = (totalSaved / 1_000) * 0.35;
-  const monthlyCo2G = monthlyWh * 0.4;
-  // Average smartphone battery charge ~12 Wh.
-  const phoneCharges = Math.max(1, Math.round(monthlyWh / 12));
+  callsDisplay.textContent = calls.toLocaleString();
 
-  document.getElementById("out-annual").textContent =
-    `$${monthlyUsd.toFixed(2)}/mo ($${annualUsd.toFixed(0)}/yr) saved`;
-  document.getElementById("out-tangible").textContent =
-    `${phoneCharges.toLocaleString()} smartphone charges / mo`;
-  document.getElementById("out-energy-raw").textContent =
-    `${monthlyWh.toFixed(0)} Wh GPU power · ${monthlyCo2G.toFixed(0)} g CO₂ avoided`;
+  const saved = lastResult.tokens_saved * calls;
+  const month = (saved / 1_000_000) * currentPrice();
+  const wh = (saved / 1000) * 0.35;
+  const co2 = wh * 0.4;
+  const phones = Math.round(wh / 12);
+
+  document.getElementById("lg-month").textContent = `$${month.toFixed(2)}`;
+  document.getElementById("lg-year").textContent = `$${(month * 12).toFixed(0)}`;
+  document.getElementById("lg-energy").textContent = `${wh.toFixed(0)} Wh`;
+  document.getElementById("lg-co2").textContent = `${co2.toFixed(0)} g`;
+  document.getElementById("lg-phones").textContent = `${phones.toLocaleString()} charges`;
 }
 
-callsSlider.addEventListener("input", () => {
-  const n = Number(callsSlider.value);
-  callsDisplay.textContent = `${n.toLocaleString()} calls / month`;
-  renderImpactNumbers();
-});
-
+callsSlider.addEventListener("input", renderLedger);
+costInput.addEventListener("input", renderLedger);
 modelSelect.addEventListener("change", () => {
   customPriceWrap.hidden = modelSelect.value !== "custom";
-  renderImpactNumbers();
+  renderLedger();
 });
 
-costInput.addEventListener("input", renderImpactNumbers);
-
-promptInput.addEventListener("input", updateLiveCount);
+promptInput.addEventListener("input", updateWordCount);
 promptInput.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
     e.preventDefault();
@@ -117,23 +99,21 @@ promptInput.addEventListener("keydown", (e) => {
   }
 });
 
-document.querySelectorAll(".preset-btn").forEach((btn) => {
+document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    promptInput.value = PRESETS[btn.dataset.preset] || PRESETS.support;
-    updateLiveCount();
+    promptInput.value = PRESETS[btn.dataset.preset];
+    updateWordCount();
     optimizeBtn.click();
   });
 });
 
 document.getElementById("sample-repo-btn").addEventListener("click", () => {
   repoInput.value = "https://github.com/YashJha22/sift";
+  scanRepoBtn.click();
 });
 
 copyBtn.addEventListener("click", async () => {
-  const text = document.getElementById("out-prompt").textContent || "";
-  await navigator.clipboard.writeText(text);
+  await navigator.clipboard.writeText(document.getElementById("clean-text").textContent || "");
   copyBtn.textContent = "Copied";
   setTimeout(() => {
     copyBtn.textContent = "Copy prompt";
@@ -145,16 +125,63 @@ function showError(msg) {
   errorMsg.hidden = !msg;
 }
 
-function renderDiff(segments) {
-  const container = document.getElementById("out-diff");
-  container.innerHTML = "";
-  segments.forEach((seg, idx) => {
-    const span = document.createElement("span");
-    span.textContent = seg.text + (idx < segments.length - 1 ? " " : "");
-    if (seg.kind === "delete") span.className = "diff-del";
-    if (seg.kind === "insert") span.className = "diff-ins";
-    container.appendChild(span);
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function appendWithHighlights(parent, text, keepRe) {
+  if (!keepRe) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  let last = 0;
+  keepRe.lastIndex = 0;
+  let m;
+  while ((m = keepRe.exec(text)) !== null) {
+    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const mark = document.createElement("mark");
+    mark.className = "keep";
+    mark.textContent = m[0];
+    parent.appendChild(mark);
+    last = m.index + m[0].length;
+    if (m[0].length === 0) keepRe.lastIndex += 1;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function renderProof(segments, keptTerms) {
+  const terms = [...new Set(keptTerms)].filter((t) => t.length >= 2).sort((a, b) => b.length - a.length);
+  const keepRe = terms.length
+    ? new RegExp(`(?<![A-Za-z0-9])(?:${terms.map(escapeRegex).join("|")})(?![A-Za-z0-9])`, "gi")
+    : null;
+
+  proofText.classList.remove("is-marked");
+  proofText.textContent = "";
+
+  let cutIndex = 0;
+  segments.forEach((seg, i) => {
+    if (seg.kind === "equal") {
+      appendWithHighlights(proofText, seg.text, keepRe);
+    } else if (seg.kind === "delete") {
+      const span = document.createElement("span");
+      span.className = "cut";
+      span.style.setProperty("--d", `${cutIndex * 150}ms`);
+      span.textContent = seg.text;
+      proofText.appendChild(span);
+      cutIndex += 1;
+    } else {
+      const ins = document.createElement("ins");
+      ins.textContent = seg.text;
+      proofText.appendChild(ins);
+    }
+    if (i < segments.length - 1) proofText.appendChild(document.createTextNode(" "));
   });
+
+  if (reducedMotion) {
+    proofText.classList.add("is-marked");
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(() => proofText.classList.add("is-marked")));
+  }
 }
 
 async function loadHistory() {
@@ -162,17 +189,16 @@ async function loadHistory() {
   const data = await res.json();
 
   document.getElementById("tab-count").textContent = data.totals.runs;
-  const headerTotal = document.getElementById("header-total");
-  headerTotal.textContent = data.totals.runs
-    ? `Saved $${data.totals.monthly_usd_saved.toFixed(2)}/mo across ${data.totals.runs} audits`
-    : "No audits yet";
+  document.getElementById("header-total").textContent = data.totals.runs
+    ? `${data.totals.runs} audits would save about $${data.totals.monthly_usd_saved.toFixed(2)} a month in total.`
+    : "";
 
   const list = document.getElementById("history-list");
-  list.innerHTML = "";
+  list.textContent = "";
   if (!data.runs.length) {
     const empty = document.createElement("p");
-    empty.className = "method-note";
-    empty.textContent = "No saved audits yet.";
+    empty.className = "notes";
+    empty.textContent = "Nothing here yet. Audit a prompt and it will be recorded.";
     list.appendChild(empty);
     return;
   }
@@ -187,20 +213,18 @@ async function loadHistory() {
 
     const metrics = document.createElement("div");
     metrics.className = "history-metrics";
-    metrics.textContent = `${run.tokens_saved} tokens saved, $${run.monthly_usd_saved}/mo`;
+    metrics.textContent = `${run.tokens_saved} tokens, $${run.monthly_usd_saved}/mo`;
 
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "del-btn";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async () => {
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "del-btn";
+    del.textContent = "Delete";
+    del.addEventListener("click", async () => {
       await fetch(`/api/history/${run.id}`, { method: "DELETE" });
       await loadHistory();
     });
 
-    row.appendChild(text);
-    row.appendChild(metrics);
-    row.appendChild(delBtn);
+    row.append(text, metrics, del);
     list.appendChild(row);
   });
 }
@@ -209,21 +233,19 @@ optimizeBtn.addEventListener("click", async () => {
   showError("");
   const prompt = promptInput.value.trim();
   if (prompt.length < 10) {
-    showError("Enter at least 10 characters so Sift has enough context to audit.");
+    showError("Paste a prompt of at least 10 characters so there is something to mark up.");
     return;
   }
 
   optimizeBtn.disabled = true;
-  optimizeBtn.textContent = "Auditing...";
+  optimizeBtn.textContent = "Marking up...";
 
   const payload = {
     prompt,
-    monthly_calls: Number(callsSlider.value || 50000),
+    monthly_calls: Number(callsSlider.value),
     model_preset: modelSelect.value,
   };
-  if (modelSelect.value === "custom") {
-    payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
-  }
+  if (modelSelect.value === "custom") payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
 
   try {
     const res = await fetch("/api/optimize", {
@@ -233,40 +255,41 @@ optimizeBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) {
-      showError(data.detail || "Could not compress this prompt.");
+      showError(data.detail || "Sift could not process this prompt.");
       return;
     }
 
     lastResult = data;
-    emptyState.hidden = true;
-    resultPanel.hidden = false;
+    proof.hidden = false;
 
-    document.getElementById("out-reduction").textContent = `${data.reduction_pct}% fewer tokens`;
-    document.getElementById("out-orig-tok").textContent = `${data.original_tokens} tok`;
-    document.getElementById("out-opt-tok").textContent = `${data.optimized_tokens} tok`;
+    const c = data.constraints;
+    renderProof(data.diff, c.preserved);
 
-    const ratio = data.original_tokens
-      ? Math.max(6, Math.round((data.optimized_tokens / data.original_tokens) * 100))
-      : 100;
-    document.getElementById("bar-fill").style.width = `${ratio}%`;
+    document.getElementById("lg-reduction").textContent = `${data.reduction_pct}% fewer`;
+    document.getElementById("lg-tokens").textContent =
+      `${data.original_tokens} tokens down to ${data.optimized_tokens}`;
 
-    document.getElementById("out-model").textContent = data.recommended_model;
-    document.getElementById("out-rationale").textContent = data.model_advice.rationale;
-    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% kept`;
-    document.getElementById("out-caps").textContent =
-      `Detected task: ${data.model_advice.task_type.toLowerCase()}.`;
+    const total = c.preserved.length + c.missing.length;
+    document.getElementById("lg-rules").textContent = total ? `${c.preserved.length} of ${total}` : "none found";
+    const missing = document.getElementById("lg-missing");
+    missing.hidden = c.missing.length === 0;
+    missing.textContent = c.missing.length ? `Check these before shipping: ${c.missing.join(", ")}.` : "";
 
-    document.getElementById("out-prompt").textContent = data.optimized_prompt;
-    document.getElementById("out-notes").textContent = `${data.notes} Counted with ${data.tokenizer}.`;
-    renderDiff(data.diff);
-    renderImpactNumbers();
+    document.getElementById("lg-route").textContent = data.recommended_model;
+    document.getElementById("lg-route-why").textContent =
+      `${data.model_advice.task_type}. ${data.model_advice.rationale}`;
 
+    document.getElementById("clean-text").textContent = data.optimized_prompt;
+    document.getElementById("clean-notes").textContent = `${data.notes} Tokens counted with ${data.tokenizer}.`;
+
+    renderLedger();
     await loadHistory();
+    proof.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
   } catch (err) {
-    showError(`Network error: ${err.message}`);
+    showError(`Could not reach the server: ${err.message}`);
   } finally {
     optimizeBtn.disabled = false;
-    optimizeBtn.textContent = "Audit and compress prompt";
+    optimizeBtn.textContent = "Mark it up";
   }
 });
 
@@ -275,22 +298,20 @@ scanRepoBtn.addEventListener("click", async () => {
   repoResults.hidden = true;
   const repoUrl = repoInput.value.trim();
   if (!repoUrl) {
-    repoError.textContent = "Enter a public GitHub repository URL.";
+    repoError.textContent = "Enter the address of a public GitHub repository.";
     repoError.hidden = false;
     return;
   }
 
   scanRepoBtn.disabled = true;
-  scanRepoBtn.textContent = "Scanning...";
+  scanRepoBtn.textContent = "Reading repository...";
 
   const payload = {
     repo_url: repoUrl,
-    monthly_calls: Number(callsSlider.value || 50000),
+    monthly_calls: Number(callsSlider.value),
     model_preset: modelSelect.value,
   };
-  if (modelSelect.value === "custom") {
-    payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
-  }
+  if (modelSelect.value === "custom") payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
 
   try {
     const res = await fetch("/api/scan-repo", {
@@ -300,61 +321,51 @@ scanRepoBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) {
-      repoError.textContent = data.detail || "Repository scan failed.";
+      repoError.textContent = data.detail || "Sift could not scan that repository.";
       repoError.hidden = false;
       return;
     }
 
-    repoResults.innerHTML = "";
-    const summary = document.createElement("div");
+    repoResults.textContent = "";
+    const summary = document.createElement("p");
     summary.className = "repo-summary";
-    summary.textContent =
-      `${data.repo}: scanned ${data.files_scanned} files, found ${data.prompts_found} prompts. ` +
-      `Estimated savings: ${data.totals.tokens_saved} tokens (${data.totals.reduction_pct}%), ` +
-      `$${data.totals.monthly_usd_saved}/mo, and ${data.totals.monthly_co2_saved_g} g CO₂.`;
+    const lead = document.createElement("strong");
+    lead.textContent = `${data.repo} has ${data.prompts_found} hardcoded prompts`;
+    summary.append(
+      lead,
+      ` across ${data.files_scanned} files. Compressing them saves ${data.totals.tokens_saved} tokens per round of calls, about $${data.totals.monthly_usd_saved} a month and ${data.totals.monthly_co2_saved_g} g of CO₂.`,
+    );
     repoResults.appendChild(summary);
 
     data.findings.forEach((f) => {
-      const card = document.createElement("div");
-      card.className = "repo-finding";
+      const card = document.createElement("article");
+      card.className = "sheet finding";
 
-      const head = document.createElement("div");
-      head.className = "repo-finding-head";
+      const title = document.createElement("h3");
+      title.textContent = `${f.file}  ${f.symbol}`;
 
-      const title = document.createElement("span");
-      title.className = "repo-finding-title";
-      title.textContent = `${f.file} — ${f.symbol}`;
+      const delta = document.createElement("p");
+      delta.className = "finding-delta";
+      delta.textContent = `${f.reduction_pct}% smaller. Better suited to ${f.recommended_model}.`;
 
-      const badge = document.createElement("span");
-      badge.className = "repo-finding-delta";
-      badge.textContent = `${f.reduction_pct}% smaller (${f.recommended_model})`;
-
-      head.appendChild(title);
-      head.appendChild(badge);
-
-      const meta = document.createElement("p");
-      meta.className = "fact-sub";
-      meta.textContent = `${f.task_type}. ${f.rationale}`;
+      const why = document.createElement("p");
+      why.className = "finding-why";
+      why.textContent = `${f.task_type}. ${f.rationale}`;
 
       const details = document.createElement("details");
-      details.className = "repo-details";
       const sum = document.createElement("summary");
-      sum.textContent = "View compressed prompt";
+      sum.textContent = "Show the compressed prompt";
       const pre = document.createElement("pre");
-      pre.className = "repo-code";
       pre.textContent = f.optimized_prompt;
-      details.appendChild(sum);
-      details.appendChild(pre);
+      details.append(sum, pre);
 
-      card.appendChild(head);
-      card.appendChild(meta);
-      card.appendChild(details);
+      card.append(title, delta, why, details);
       repoResults.appendChild(card);
     });
 
     repoResults.hidden = false;
   } catch (err) {
-    repoError.textContent = `Network error: ${err.message}`;
+    repoError.textContent = `Could not reach the server: ${err.message}`;
     repoError.hidden = false;
   } finally {
     scanRepoBtn.disabled = false;
@@ -362,4 +373,5 @@ scanRepoBtn.addEventListener("click", async () => {
   }
 });
 
+updateWordCount();
 loadHistory();
