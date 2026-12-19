@@ -1,10 +1,12 @@
 const promptInput = document.getElementById("prompt-input");
+const liveChars = document.getElementById("live-chars");
 const modelSelect = document.getElementById("model-select");
 const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
 const callsInput = document.getElementById("calls-input");
 const optimizeBtn = document.getElementById("optimize-btn");
 const errorMsg = document.getElementById("error-msg");
+const emptyState = document.getElementById("empty-state");
 const resultPanel = document.getElementById("result-panel");
 const copyBtn = document.getElementById("copy-btn");
 
@@ -20,8 +22,38 @@ const SAMPLE_PROMPT = [
   'Do not forget to keep "summary" under 25 words and never include markdown code fences.',
 ].join("\n");
 
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const target = btn.dataset.tab;
+    document.querySelectorAll(".view").forEach((v) => {
+      v.hidden = v.id !== `view-${target}`;
+    });
+  });
+});
+
+document.querySelectorAll(".subtab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".subtab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const showDiff = btn.dataset.subtab === "diff";
+    document.getElementById("out-prompt").hidden = showDiff;
+    document.getElementById("out-diff").hidden = !showDiff;
+  });
+});
+
+function updateLiveCount() {
+  const val = promptInput.value.trim();
+  const words = val ? val.split(/\s+/).length : 0;
+  liveChars.textContent = `${promptInput.value.length} chars · ${words} words`;
+}
+
+promptInput.addEventListener("input", updateLiveCount);
+
 document.getElementById("sample-btn").addEventListener("click", () => {
   promptInput.value = SAMPLE_PROMPT;
+  updateLiveCount();
 });
 
 document.getElementById("sample-repo-btn").addEventListener("click", () => {
@@ -37,7 +69,7 @@ copyBtn.addEventListener("click", async () => {
   await navigator.clipboard.writeText(text);
   copyBtn.textContent = "Copied";
   setTimeout(() => {
-    copyBtn.textContent = "Copy";
+    copyBtn.textContent = "Copy prompt";
   }, 1400);
 });
 
@@ -58,11 +90,23 @@ function renderDiff(segments) {
   });
 }
 
+function renderCaps(caps) {
+  const row = document.getElementById("out-caps");
+  row.innerHTML = "";
+  caps.forEach((cap) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = cap;
+    row.appendChild(chip);
+  });
+}
+
 async function loadHistory() {
   const res = await fetch("/api/history");
   const data = await res.json();
 
   document.getElementById("stat-runs").textContent = data.totals.runs;
+  document.getElementById("tab-count").textContent = data.totals.runs;
   document.getElementById("stat-usd").textContent = `$${data.totals.monthly_usd_saved.toFixed(2)}`;
   document.getElementById("stat-wh").textContent = `${data.totals.monthly_wh_saved} Wh`;
   document.getElementById("stat-co2").textContent = `${data.totals.monthly_co2_saved_g} g`;
@@ -72,7 +116,7 @@ async function loadHistory() {
   if (!data.runs.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "No runs yet. Paste a prompt above to start tracking.";
+    empty.textContent = "No runs yet. Analyze a prompt in the workbench to start tracking.";
     list.appendChild(empty);
     return;
   }
@@ -114,7 +158,7 @@ optimizeBtn.addEventListener("click", async () => {
   }
 
   optimizeBtn.disabled = true;
-  optimizeBtn.textContent = "Sifting...";
+  optimizeBtn.textContent = "Analyzing...";
 
   const payload = {
     prompt,
@@ -137,18 +181,25 @@ optimizeBtn.addEventListener("click", async () => {
       return;
     }
 
+    emptyState.hidden = true;
     resultPanel.hidden = false;
     document.getElementById("out-reduction").textContent = `-${data.reduction_pct}% tokens`;
-    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints preserved`;
+    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints kept`;
     document.getElementById("out-prompt").textContent = data.optimized_prompt;
     document.getElementById("out-tokenizer").textContent = data.tokenizer;
     document.getElementById("out-tokens").textContent = `${data.original_tokens} → ${data.optimized_tokens}`;
+
+    const ratio = data.original_tokens
+      ? Math.max(8, Math.round((data.optimized_tokens / data.original_tokens) * 100))
+      : 100;
+    document.getElementById("bar-fill").style.width = `${ratio}%`;
+
     document.getElementById("out-model").textContent = data.recommended_model;
+    renderCaps(data.model_advice.capabilities);
+    document.getElementById("out-rationale").textContent =
+      `${data.model_advice.task_type}: ${data.model_advice.rationale}`;
     document.getElementById("out-impact").textContent =
-      `$${data.monthly_usd_saved}/mo · ${data.monthly_wh_saved} Wh · ${data.monthly_co2_saved_g} g CO₂`;
-    document.getElementById("out-task-type").textContent =
-      `${data.model_advice.task_type} (${data.model_advice.capabilities.join(", ")})`;
-    document.getElementById("out-rationale").textContent = data.model_advice.rationale;
+      `Saves $${data.monthly_usd_saved}/mo · ${data.monthly_wh_saved} Wh · ${data.monthly_co2_saved_g} g CO₂`;
     document.getElementById("out-notes").textContent = data.notes;
     renderDiff(data.diff);
 
@@ -157,7 +208,7 @@ optimizeBtn.addEventListener("click", async () => {
     showError(`Network error: ${err.message}`);
   } finally {
     optimizeBtn.disabled = false;
-    optimizeBtn.textContent = "Sift prompt";
+    optimizeBtn.textContent = "Analyze & Sift Prompt";
   }
 });
 
@@ -216,14 +267,14 @@ scanRepoBtn.addEventListener("click", async () => {
       title.textContent = `${f.file} · ${f.symbol}`;
 
       const badge = document.createElement("span");
-      badge.className = "tag";
+      badge.className = "pill pill-green";
       badge.textContent = `-${f.reduction_pct}% · ${f.recommended_model}`;
 
       head.appendChild(title);
       head.appendChild(badge);
 
       const meta = document.createElement("p");
-      meta.className = "notes";
+      meta.className = "muted";
       meta.textContent = `${f.task_type} (${f.capabilities.join(", ")}) — ${f.rationale}`;
 
       card.appendChild(head);
@@ -237,7 +288,7 @@ scanRepoBtn.addEventListener("click", async () => {
     repoError.hidden = false;
   } finally {
     scanRepoBtn.disabled = false;
-    scanRepoBtn.textContent = "Scan repo";
+    scanRepoBtn.textContent = "Scan repository";
   }
 });
 
