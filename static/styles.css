@@ -963,6 +963,79 @@ input[type="range"]:focus-visible {
   text-decoration: none;
 }
 
+.legal-page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+
+.legal-page h1 {
+  font-size: 38px;
+  font-weight: 400;
+  margin: 12px 0 18px;
+}
+
+.legal-page p {
+  font-size: 18px;
+  color: var(--ink-2);
+  margin: 0 0 16px;
+}
+
+.legal-page a {
+  color: var(--forest);
+}
+
+.site-footer {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 28px 40px;
+  border-top: 1px solid var(--rule-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.footer-links {
+  display: flex;
+  gap: 18px;
+}
+
+.footer-links a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--forest);
+  text-decoration: underline;
+}
+
+.cookie-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(92vw, 640px);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: rgba(252, 253, 249, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(18, 38, 32, 0.14);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: var(--ink-2);
+  z-index: 50;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cut {
     transition: none;

@@ -568,3 +568,13 @@ scanRepoBtn.addEventListener("click", async () => {
 populateModelsForTool();
 updateWordCount();
 loadHistory();
+
+const cookieBanner = document.getElementById("cookie-banner");
+const cookieAccept = document.getElementById("cookie-accept");
+if (cookieBanner && cookieAccept && !localStorage.getItem("sift_cookie_ack")) {
+  cookieBanner.hidden = false;
+  cookieAccept.addEventListener("click", () => {
+    localStorage.setItem("sift_cookie_ack", "1");
+    cookieBanner.hidden = true;
+  });
+}

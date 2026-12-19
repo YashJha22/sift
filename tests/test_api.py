@@ -102,3 +102,12 @@ def test_custom_404_page():
     api_resp = client.get("/api/does-not-exist")
     assert api_resp.status_code == 404
     assert "application/json" in api_resp.headers["content-type"]
+
+
+def test_seo_and_legal_routes():
+    assert client.get("/robots.txt").status_code == 200
+    assert "Sitemap:" in client.get("/robots.txt").text
+    assert client.get("/sitemap.xml").status_code == 200
+    assert client.get("/privacy").status_code == 200
+    assert client.get("/terms").status_code == 200
+    assert client.get("/thanks").status_code == 200

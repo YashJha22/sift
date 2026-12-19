@@ -30,6 +30,7 @@ app = FastAPI(title="Sift", version="0.1.0")
 init_db()
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+SEO_DIR = Path(__file__).resolve().parent.parent / "seo"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 RATE_LIMIT_MAX = 20
@@ -161,6 +162,31 @@ async def health() -> dict[str, str]:
 @app.get("/")
 async def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/robots.txt")
+async def robots_txt() -> FileResponse:
+    return FileResponse(SEO_DIR / "robots.txt", media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+async def sitemap_xml() -> FileResponse:
+    return FileResponse(SEO_DIR / "sitemap.xml", media_type="application/xml")
+
+
+@app.get("/privacy")
+async def privacy_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "privacy.html")
+
+
+@app.get("/terms")
+async def terms_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "terms.html")
+
+
+@app.get("/thanks")
+async def thanks_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "thanks.html")
 
 
 @app.post("/api/optimize", response_model=OptimizeResponse)
