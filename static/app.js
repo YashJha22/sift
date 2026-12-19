@@ -3,7 +3,8 @@ const liveChars = document.getElementById("live-chars");
 const modelSelect = document.getElementById("model-select");
 const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
-const callsInput = document.getElementById("calls-input");
+const callsSlider = document.getElementById("calls-slider");
+const callsDisplay = document.getElementById("calls-display");
 const optimizeBtn = document.getElementById("optimize-btn");
 const errorMsg = document.getElementById("error-msg");
 const emptyState = document.getElementById("empty-state");
@@ -15,12 +16,33 @@ const scanRepoBtn = document.getElementById("scan-repo-btn");
 const repoError = document.getElementById("repo-error");
 const repoResults = document.getElementById("repo-results");
 
-const SAMPLE_PROMPT = [
-  "You are a helpful and knowledgeable AI assistant. Please kindly read the customer support message below in order to classify it.",
-  'I would like you to make sure that you return ONLY valid JSON with the keys "category", "urgency", and "summary".',
-  'The "category" field must be one of: "billing", "bug", or "account".',
-  'Do not forget to keep "summary" under 25 words and never include markdown code fences.',
-].join("\n");
+const MODEL_PRICES = {
+  "gpt-4o": 2.5,
+  "claude-3.5-sonnet": 3.0,
+  "gemini-2.5-pro": 1.25,
+  "gpt-4o-mini": 0.15,
+};
+
+const PRESETS = {
+  support: [
+    "You are a helpful and knowledgeable AI assistant. Please kindly read the customer support message below in order to classify it.",
+    'I would like you to make sure that you return ONLY valid JSON with the keys "category", "urgency", and "summary".',
+    'The "category" field must be one of: "billing", "bug", or "account".',
+    'Do not forget to keep "summary" under 25 words and never include markdown code fences.',
+  ].join("\n"),
+  rag: [
+    "As an AI language model, please kindly answer the user question using ONLY the retrieved context chunks below.",
+    "It is very important that you do not invent facts. In order to help verification, make sure that you cite each claim with [doc_id].",
+    'If the answer is not in the context, ensure that you return "INSUFFICIENT_CONTEXT" and nothing else.',
+  ].join("\n"),
+  sql: [
+    "You are a helpful AI assistant. I would like you to please review the PostgreSQL query below in order to find performance issues.",
+    'Make sure to return ONLY valid JSON with keys "severity", "missing_indexes", and "rewritten_sql".',
+    "Do not forget to preserve exact column aliases and limit explanations to 40 words.",
+  ].join("\n"),
+};
+
+let lastResult = null;
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -43,17 +65,49 @@ document.querySelectorAll(".subtab").forEach((btn) => {
   });
 });
 
+function currentPrice() {
+  if (modelSelect.value === "custom") return Number(costInput.value || 5.0);
+  return MODEL_PRICES[modelSelect.value] || 2.5;
+}
+
 function updateLiveCount() {
   const val = promptInput.value.trim();
   const words = val ? val.split(/\s+/).length : 0;
   liveChars.textContent = `${words} ${words === 1 ? "word" : "words"}`;
 }
 
-function loadSample() {
-  promptInput.value = SAMPLE_PROMPT;
-  updateLiveCount();
-  promptInput.focus();
+function renderImpactNumbers() {
+  if (!lastResult) return;
+  const calls = Number(callsSlider.value);
+  const savedTokens = lastResult.tokens_saved;
+  const totalSaved = savedTokens * calls;
+  const monthlyUsd = (totalSaved / 1_000_000) * currentPrice();
+  const annualUsd = monthlyUsd * 12;
+  const monthlyWh = (totalSaved / 1_000) * 0.35;
+  const monthlyCo2G = monthlyWh * 0.4;
+  // Average smartphone battery charge ~12 Wh.
+  const phoneCharges = Math.max(1, Math.round(monthlyWh / 12));
+
+  document.getElementById("out-annual").textContent =
+    `$${monthlyUsd.toFixed(2)}/mo ($${annualUsd.toFixed(0)}/yr) saved`;
+  document.getElementById("out-tangible").textContent =
+    `${phoneCharges.toLocaleString()} smartphone charges / mo`;
+  document.getElementById("out-energy-raw").textContent =
+    `${monthlyWh.toFixed(0)} Wh GPU power · ${monthlyCo2G.toFixed(0)} g CO₂ avoided`;
 }
+
+callsSlider.addEventListener("input", () => {
+  const n = Number(callsSlider.value);
+  callsDisplay.textContent = `${n.toLocaleString()} calls / month`;
+  renderImpactNumbers();
+});
+
+modelSelect.addEventListener("change", () => {
+  customPriceWrap.hidden = modelSelect.value !== "custom";
+  renderImpactNumbers();
+});
+
+costInput.addEventListener("input", renderImpactNumbers);
 
 promptInput.addEventListener("input", updateLiveCount);
 promptInput.addEventListener("keydown", (e) => {
@@ -63,18 +117,18 @@ promptInput.addEventListener("keydown", (e) => {
   }
 });
 
-document.getElementById("sample-btn").addEventListener("click", loadSample);
-document.getElementById("empty-sample-btn").addEventListener("click", () => {
-  loadSample();
-  optimizeBtn.click();
+document.querySelectorAll(".preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    promptInput.value = PRESETS[btn.dataset.preset] || PRESETS.support;
+    updateLiveCount();
+    optimizeBtn.click();
+  });
 });
 
 document.getElementById("sample-repo-btn").addEventListener("click", () => {
   repoInput.value = "https://github.com/YashJha22/sift";
-});
-
-modelSelect.addEventListener("change", () => {
-  customPriceWrap.hidden = modelSelect.value !== "custom";
 });
 
 copyBtn.addEventListener("click", async () => {
@@ -110,7 +164,7 @@ async function loadHistory() {
   document.getElementById("tab-count").textContent = data.totals.runs;
   const headerTotal = document.getElementById("header-total");
   headerTotal.textContent = data.totals.runs
-    ? `Saved $${data.totals.monthly_usd_saved.toFixed(2)}/mo and ${data.totals.monthly_co2_saved_g} g CO₂ across ${data.totals.runs} audits`
+    ? `Saved $${data.totals.monthly_usd_saved.toFixed(2)}/mo across ${data.totals.runs} audits`
     : "No audits yet";
 
   const list = document.getElementById("history-list");
@@ -118,7 +172,7 @@ async function loadHistory() {
   if (!data.runs.length) {
     const empty = document.createElement("p");
     empty.className = "method-note";
-    empty.textContent = "No saved audits yet. Compress a prompt in the Optimizer tab to record one.";
+    empty.textContent = "No saved audits yet.";
     list.appendChild(empty);
     return;
   }
@@ -160,11 +214,11 @@ optimizeBtn.addEventListener("click", async () => {
   }
 
   optimizeBtn.disabled = true;
-  optimizeBtn.textContent = "Compressing...";
+  optimizeBtn.textContent = "Auditing...";
 
   const payload = {
     prompt,
-    monthly_calls: Number(callsInput.value || 50000),
+    monthly_calls: Number(callsSlider.value || 50000),
     model_preset: modelSelect.value,
   };
   if (modelSelect.value === "custom") {
@@ -183,12 +237,11 @@ optimizeBtn.addEventListener("click", async () => {
       return;
     }
 
+    lastResult = data;
     emptyState.hidden = true;
     resultPanel.hidden = false;
 
     document.getElementById("out-reduction").textContent = `${data.reduction_pct}% fewer tokens`;
-    document.getElementById("out-impact-line").textContent =
-      `Saves about $${data.monthly_usd_saved}/month, ${data.monthly_wh_saved} Wh of GPU power, and ${data.monthly_co2_saved_g} g CO₂.`;
     document.getElementById("out-orig-tok").textContent = `${data.original_tokens} tok`;
     document.getElementById("out-opt-tok").textContent = `${data.optimized_tokens} tok`;
 
@@ -206,13 +259,14 @@ optimizeBtn.addEventListener("click", async () => {
     document.getElementById("out-prompt").textContent = data.optimized_prompt;
     document.getElementById("out-notes").textContent = `${data.notes} Counted with ${data.tokenizer}.`;
     renderDiff(data.diff);
+    renderImpactNumbers();
 
     await loadHistory();
   } catch (err) {
     showError(`Network error: ${err.message}`);
   } finally {
     optimizeBtn.disabled = false;
-    optimizeBtn.textContent = "Compress prompt";
+    optimizeBtn.textContent = "Audit and compress prompt";
   }
 });
 
@@ -231,7 +285,7 @@ scanRepoBtn.addEventListener("click", async () => {
 
   const payload = {
     repo_url: repoUrl,
-    monthly_calls: Number(callsInput.value || 50000),
+    monthly_calls: Number(callsSlider.value || 50000),
     model_preset: modelSelect.value,
   };
   if (modelSelect.value === "custom") {
@@ -282,8 +336,19 @@ scanRepoBtn.addEventListener("click", async () => {
       meta.className = "fact-sub";
       meta.textContent = `${f.task_type}. ${f.rationale}`;
 
+      const details = document.createElement("details");
+      details.className = "repo-details";
+      const sum = document.createElement("summary");
+      sum.textContent = "View compressed prompt";
+      const pre = document.createElement("pre");
+      pre.className = "repo-code";
+      pre.textContent = f.optimized_prompt;
+      details.appendChild(sum);
+      details.appendChild(pre);
+
       card.appendChild(head);
       card.appendChild(meta);
+      card.appendChild(details);
       repoResults.appendChild(card);
     });
 
