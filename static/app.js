@@ -28,6 +28,7 @@ const repoResults = document.getElementById("repo-results");
 const MODEL_PRICES = {
   "gpt-4o": 2.5,
   "gpt-4o-mini": 0.15,
+  o3: 10.0,
   "o3-mini": 1.1,
   "claude-opus-4": 15.0,
   "claude-3.5-sonnet": 3.0,
@@ -44,10 +45,16 @@ const TOOL_CATALOG = {
     ["gemini-2.5-flash", "Gemini 2.5 Flash ($0.15 / 1M)"],
     ["gemini-2.5-flash-lite", "Gemini Flash Lite ($0.08 / 1M)"],
   ],
-  cursor: [
-    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+  openai: [
+    ["o3", "o3 ($10.00 / 1M)"],
     ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
     ["o3-mini", "o3-mini ($1.10 / 1M)"],
+    ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+  ],
+  codex: [
+    ["o3", "o3 ($10.00 / 1M)"],
+    ["o3-mini", "o3-mini ($1.10 / 1M)"],
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
     ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
   ],
   "claude-code": [
@@ -55,13 +62,32 @@ const TOOL_CATALOG = {
     ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
     ["claude-3.5-haiku", "Claude 3.5 Haiku ($0.80 / 1M)"],
   ],
+  cursor: [
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["o3-mini", "o3-mini ($1.10 / 1M)"],
+    ["gemini-2.5-pro", "Gemini 2.5 Pro ($1.25 / 1M)"],
+    ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+  ],
+  windsurf: [
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["gemini-2.5-flash", "Gemini 2.5 Flash ($0.15 / 1M)"],
+  ],
   copilot: [
     ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
     ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["o3-mini", "o3-mini ($1.10 / 1M)"],
     ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+  ],
+  gemini: [
+    ["gemini-2.5-pro", "Gemini 2.5 Pro ($1.25 / 1M)"],
+    ["gemini-2.5-flash", "Gemini 2.5 Flash ($0.15 / 1M)"],
+    ["gemini-2.5-flash-lite", "Gemini Flash Lite ($0.08 / 1M)"],
   ],
   "direct-api": [
     ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["o3", "o3 ($10.00 / 1M)"],
     ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
     ["gemini-2.5-pro", "Gemini 2.5 Pro ($1.25 / 1M)"],
     ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
