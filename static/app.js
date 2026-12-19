@@ -1,3 +1,5 @@
+const heroForm = document.getElementById("hero-form");
+const heroInput = document.getElementById("hero-input");
 const promptInput = document.getElementById("prompt-input");
 const liveCount = document.getElementById("live-count");
 const modelSelect = document.getElementById("model-select");
@@ -45,14 +47,51 @@ const PRESETS = {
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lastResult = null;
 
-document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    document.querySelectorAll(".view").forEach((v) => {
-      v.hidden = v.id !== `view-${btn.dataset.tab}`;
-    });
+function switchTab(target, shouldScroll = false) {
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === target);
   });
+  document.querySelectorAll(".view").forEach((v) => {
+    v.hidden = v.id !== `view-${target}`;
+  });
+  if (shouldScroll) {
+    document.getElementById("workspace-anchor").scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+}
+
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab, true));
+});
+
+heroForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const val = heroInput.value.trim();
+  if (!val) {
+    promptInput.value = PRESETS.rag;
+    updateWordCount();
+    switchTab("optimizer", true);
+    optimizeBtn.click();
+    return;
+  }
+  if (/^https?:\/\/(www\.)?github\.com\//i.test(val)) {
+    repoInput.value = val;
+    switchTab("scanner", true);
+    scanRepoBtn.click();
+    return;
+  }
+  promptInput.value = val;
+  updateWordCount();
+  switchTab("optimizer", true);
+  optimizeBtn.click();
+});
+
+document.getElementById("hero-sample-repo").addEventListener("click", () => {
+  repoInput.value = "https://github.com/YashJha22/sift";
+  switchTab("scanner", true);
+  scanRepoBtn.click();
 });
 
 function currentPrice() {
@@ -103,6 +142,7 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
   btn.addEventListener("click", () => {
     promptInput.value = PRESETS[btn.dataset.preset];
     updateWordCount();
+    switchTab("optimizer", false);
     optimizeBtn.click();
   });
 });
