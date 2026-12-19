@@ -68,3 +68,20 @@ def test_optimize_history_delete_and_export(monkeypatch):
     del_resp = client.delete(f"/api/history/{run_id}")
     assert del_resp.status_code == 200
     assert del_resp.json() == {"deleted": run_id}
+
+
+def test_verify_parity_offline(monkeypatch):
+    _rate_buckets.clear()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    resp = client.post(
+        "/api/verify",
+        json={
+            "original_prompt": 'Please kindly return ONLY valid JSON with key "status".',
+            "optimized_prompt": 'Return ONLY valid JSON with key "status".',
+            "sample_input": "Order 123 shipped.",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "offline-structural"
+    assert body["similarity_pct"] == 100.0

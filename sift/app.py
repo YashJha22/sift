@@ -21,6 +21,7 @@ from sift.optimizer import (
     count_tokens,
     resolve_price,
     verify_constraints,
+    verify_output_parity,
 )
 from sift.scanner import scan_github_repo
 
@@ -95,6 +96,12 @@ class ScanRepoRequest(BaseModel):
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
     model_preset: str = Field(default="gpt-4o")
     cost_per_1m_tokens: float | None = Field(default=None, ge=0.05, le=100.0)
+
+
+class VerifyParityRequest(BaseModel):
+    original_prompt: str = Field(..., min_length=10, max_length=25_000)
+    optimized_prompt: str = Field(..., min_length=5, max_length=25_000)
+    sample_input: str = Field(..., min_length=2, max_length=4_000)
 
 
 class OptimizeResponse(BaseModel):
@@ -194,6 +201,20 @@ async def optimize_endpoint(
         constraints=ConstraintCheck(**constraints),
         diff=[DiffSegment(**seg) for seg in diff],
     )
+
+
+@app.post("/api/verify")
+async def verify_endpoint(req: VerifyParityRequest, request: Request) -> JSONResponse:
+    enforce_rate_limit(request)
+    try:
+        result = await verify_output_parity(
+            req.original_prompt,
+            req.optimized_prompt,
+            req.sample_input,
+        )
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Upstream verification service failed.") from exc
+    return JSONResponse(result)
 
 
 @app.post("/api/scan-repo")
