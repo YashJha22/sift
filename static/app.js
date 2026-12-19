@@ -587,7 +587,8 @@ repoForm.addEventListener("submit", async (e) => {
 
       const delta = document.createElement("p");
       delta.className = "finding-delta";
-      delta.textContent = `${f.reduction_pct}% smaller. Better suited to ${f.recommended_model}.`;
+      const shrink = f.reduction_pct >= 1 ? `${f.reduction_pct}% smaller` : "Already lean";
+      delta.textContent = `${shrink}. Better suited to ${f.recommended_model}.`;
 
       const why = document.createElement("p");
       why.className = "finding-why";
