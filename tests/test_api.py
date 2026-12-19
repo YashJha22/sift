@@ -1,0 +1,70 @@
+from fastapi.testclient import TestClient
+
+from sift.app import _rate_buckets, app, safe_csv_cell
+
+client = TestClient(app)
+
+
+def test_health_and_security_headers():
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert "default-src 'self'" in resp.headers["content-security-policy"]
+
+
+def test_csv_formula_escaping():
+    assert safe_csv_cell("=CMD|' /C calc'!A0") == "'=CMD|' /C calc'!A0"
+    assert safe_csv_cell("normal text") == "normal text"
+
+
+def test_rate_limit_enforced(monkeypatch):
+    _rate_buckets.clear()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("sift.app.RATE_LIMIT_MAX", 2)
+
+    payload = {"prompt": "Please kindly summarize this message in JSON format."}
+    ids = []
+    for _ in range(2):
+        r = client.post("/api/optimize", json=payload)
+        assert r.status_code == 200
+        ids.append(r.json()["id"])
+
+    blocked = client.post("/api/optimize", json=payload)
+    assert blocked.status_code == 429
+
+    for run_id in ids:
+        client.delete(f"/api/history/{run_id}")
+    _rate_buckets.clear()
+
+
+def test_optimize_history_delete_and_export(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    prompt = (
+        "You are a helpful assistant. Please kindly summarize this ticket in order to "
+        'return ONLY valid JSON with keys "summary" and "priority" under 20 words.'
+    )
+    resp = client.post(
+        "/api/optimize",
+        json={"prompt": prompt, "monthly_calls": 20_000, "model_preset": "gpt-4o"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tokens_saved"] > 0
+    assert body["constraints"]["score_pct"] == 100.0
+    run_id = body["id"]
+
+    hist = client.get("/api/history")
+    assert hist.status_code == 200
+    assert any(r["id"] == run_id for r in hist.json()["runs"])
+
+    csv_resp = client.get("/api/export")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.headers["content-type"]
+    assert "monthly_usd_saved" in csv_resp.text
+
+    del_resp = client.delete(f"/api/history/{run_id}")
+    assert del_resp.status_code == 200
+    assert del_resp.json() == {"deleted": run_id}
