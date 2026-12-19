@@ -3,18 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sift — Prompt and compute audit</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <title>Sift — Stop burning GPU energy on bloated prompts</title>
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <div class="header-left">
-        <a href="/" class="wordmark">Sift</a>
+        <a href="/" class="wordmark">
+          <span class="mark" aria-hidden="true"></span>
+          Sift
+        </a>
         <nav class="main-nav" role="tablist">
-          <button class="nav-item active" data-tab="optimizer" type="button">Optimizer</button>
-          <button class="nav-item" data-tab="scanner" type="button">GitHub scanner</button>
-          <button class="nav-item" data-tab="history" type="button">History (<span id="tab-count">0</span>)</button>
+          <button class="nav-item active" data-tab="optimizer" type="button">Prompt auditor</button>
+          <button class="nav-item" data-tab="scanner" type="button">GitHub repo scan</button>
+          <button class="nav-item" data-tab="history" type="button">Saved audits (<span id="tab-count">0</span>)</button>
         </nav>
       </div>
       <div class="header-right">
@@ -26,18 +29,40 @@
 
   <main class="page">
     <section id="view-optimizer" class="view">
+      <div class="hero-band">
+        <div>
+          <h1 class="hero-title">Stop burning GPU energy on bloated prompts.</h1>
+          <p class="hero-sub">Sift compresses verbose LLM prompts, checks that every schema key and rule survives, and routes simple tasks away from frontier models.</p>
+        </div>
+        <div class="preset-bar" aria-label="One-click examples">
+          <span class="preset-label">Try live:</span>
+          <button class="preset-btn" data-preset="support" type="button">Support triage</button>
+          <button class="preset-btn" data-preset="rag" type="button">RAG citation prompt</button>
+          <button class="preset-btn" data-preset="sql" type="button">SQL code reviewer</button>
+        </div>
+      </div>
+
       <div class="workspace">
         <div class="editor-col">
           <div class="col-header">
-            <h1>Original prompt</h1>
-            <button id="sample-btn" type="button" class="subtle-action">Try a sample prompt</button>
+            <h2>Source prompt</h2>
+            <span id="live-chars" class="live-count">0 words</span>
           </div>
 
-          <textarea id="prompt-input" spellcheck="false" placeholder="Paste the system or user prompt you send to an LLM..."></textarea>
+          <textarea id="prompt-input" spellcheck="false" placeholder="Paste any system or user prompt, or click a live example above..."></textarea>
 
-          <div class="editor-meta">
-            <span id="live-chars">0 words</span>
-            <span>Press ⌘↵ to run</span>
+          <div class="slider-box">
+            <div class="slider-head">
+              <label for="calls-slider">Scale simulator</label>
+              <strong id="calls-display">50,000 calls / month</strong>
+            </div>
+            <input id="calls-slider" type="range" min="1000" max="1000000" step="1000" value="50000" />
+            <div class="slider-ticks">
+              <span>1k</span>
+              <span>250k</span>
+              <span>500k</span>
+              <span>1M / mo</span>
+            </div>
           </div>
 
           <div class="params-row">
@@ -52,34 +77,33 @@
               </select>
             </label>
 
-            <label class="param">
-              <span>Monthly calls</span>
-              <input id="calls-input" type="number" value="50000" min="1" />
-            </label>
-
             <label class="param" id="custom-price-wrap" hidden>
               <span>Cost per 1M ($)</span>
               <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" />
             </label>
           </div>
 
-          <div class="submit-row">
-            <button id="optimize-btn" type="button" class="primary-btn">Compress prompt</button>
-            <p id="error-msg" class="error-text" hidden></p>
-          </div>
+          <button id="optimize-btn" type="button" class="primary-btn">Audit and compress prompt</button>
+          <p id="error-msg" class="error-text" hidden></p>
         </div>
 
         <div class="output-col">
           <div id="empty-state" class="empty-prompt">
-            <h2>Trim waste before it hits your API bill</h2>
-            <p>Sift removes verbose phrasing while checking that your JSON keys, limits, and rules survive, then estimates monthly cost and energy savings.</p>
-            <button id="empty-sample-btn" type="button" class="secondary-btn">Load a support-triage prompt</button>
+            <h2>Pick an example or paste a prompt</h2>
+            <p>See exact token reduction, constraint preservation, right-sized model routing, and real-world energy equivalents in one pass.</p>
           </div>
 
           <div id="result-panel" hidden>
-            <div class="hero-metric">
-              <div class="hero-number" id="out-reduction"></div>
-              <p class="hero-caption" id="out-impact-line"></p>
+            <div class="impact-hero">
+              <div class="impact-primary">
+                <div class="hero-number" id="out-reduction"></div>
+                <div class="hero-annual" id="out-annual"></div>
+              </div>
+              <div class="tangible-box">
+                <span class="tangible-label">Real-world energy equivalent</span>
+                <strong id="out-tangible"></strong>
+                <span id="out-energy-raw" class="tangible-sub"></span>
+              </div>
             </div>
 
             <div class="comparison-bars">
@@ -97,12 +121,12 @@
 
             <div class="facts-grid">
               <div class="fact">
-                <span class="fact-label">Recommended model</span>
+                <span class="fact-label">Right-sized model</span>
                 <strong id="out-model"></strong>
                 <p id="out-rationale" class="fact-sub"></p>
               </div>
               <div class="fact">
-                <span class="fact-label">Constraints preserved</span>
+                <span class="fact-label">Constraint guardrail</span>
                 <strong id="out-preservation"></strong>
                 <p id="out-caps" class="fact-sub"></p>
               </div>
@@ -110,7 +134,7 @@
 
             <div class="output-toolbar">
               <div class="seg-control">
-                <button class="subtab active" data-subtab="clean" type="button">Compressed text</button>
+                <button class="subtab active" data-subtab="clean" type="button">Compressed prompt</button>
                 <button class="subtab" data-subtab="diff" type="button">What was cut</button>
               </div>
               <button id="copy-btn" type="button" class="secondary-btn small-btn">Copy prompt</button>
@@ -128,8 +152,8 @@
     <section id="view-scanner" class="view narrow-view" hidden>
       <div class="col-header">
         <div>
-          <h1>Scan a public GitHub repository</h1>
-          <p class="lead">Finds hardcoded LLM prompts in Python, TypeScript, and JavaScript files and estimates repo-wide token and energy waste.</p>
+          <h2>Scan a public GitHub repository</h2>
+          <p class="lead">Extracts hardcoded prompts from Python, TypeScript, and JavaScript files and computes repo-wide savings.</p>
         </div>
         <button id="sample-repo-btn" type="button" class="subtle-action">Try YashJha22/sift</button>
       </div>
@@ -145,8 +169,8 @@
     <section id="view-history" class="view narrow-view" hidden>
       <div class="col-header">
         <div>
-          <h1>Audit history</h1>
-          <p class="lead">Saved locally in SQLite. Export anytime as CSV.</p>
+          <h2>Saved audits</h2>
+          <p class="lead">Stored locally in SQLite and exportable to CSV.</p>
         </div>
         <a href="/api/export" class="secondary-btn small-btn">Export CSV</a>
       </div>
@@ -154,6 +178,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>
