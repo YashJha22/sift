@@ -57,10 +57,15 @@ Return ONLY valid JSON:
 _FILLERS = [
     (r"\byou are a helpful(?: and knowledgeable)?(?: ai)? assistant\.?\s*", ""),
     (r"\bas an ai(?: language)? model,?\s*", ""),
+    (r"\bso,\s*with all of that being said,?\s*", ""),
+    (r"\bwith all (?:of )?that (?:being )?said,?\s*", ""),
+    (r"\bcould you (?:please )?(?:kindly )?(?:and thoughtfully )?", ""),
+    (r"\bcan you (?:please )?(?:kindly )?", ""),
     (r"\bi would like you to\s+", ""),
     (r"\bplease\s+kindly\s+", ""),
     (r"\bplease\s+", ""),
     (r"\bkindly\s+", ""),
+    (r"\band thoughtfully\s+", ""),
     (r"\bmake sure that you\s+", ""),
     (r"\bmake sure to\s+", ""),
     (r"\bin order to\s+", "to "),
@@ -68,6 +73,21 @@ _FILLERS = [
     (r"\bdo not forget to\s+", ""),
     (r"\bensure that you\s+", ""),
 ]
+
+# Whole-sentence fluff patterns dropped only when the sentence has no technical/constraint tokens.
+_FLUFF_SENTENCE_RE = re.compile(
+    r"(?i)(?:^hey\b|^hi\b|^hello\b|first of all|absolutely amazing|really appreciate|"
+    r"taking the time|super important task|as you know|cutting-edge|enterprise-grade|"
+    r"put on your hat|legendary|10x|deep mastery|think very carefully|cannot afford|"
+    r"silly mistakes|going live soon|counting on me|do not skip anything|"
+    r"thank you so much|wonderful assistance|truly a lifesaver|top-tier coding standards)"
+)
+
+_TASK_ANCHOR_RE = re.compile(
+    r"(?i)(?:\b(?:write|create|build|implement|return|accept|hash|validate|classify|"
+    r"extract|summarize|parse|review|convert|endpoint|api|json|sql|http|post|get|put|delete|"
+    r"fastapi|python|typescript|bcrypt|pep\s*8)\b|/[a-z0-9_-]+|`[^`]+`|\"[^\"]+\"|\b\d{3}\b)"
+)
 
 _CONSTRAINT_KEYWORDS = (
     "json", "xml", "csv", "yaml", "markdown", "strict", "only", "never", "must",
@@ -225,20 +245,34 @@ def build_word_diff(original: str, optimized: str) -> list[dict[str, str]]:
 
 
 def rule_based_compress(prompt: str) -> tuple[str, str, str]:
-    out = prompt
-    removed = 0
+    # Split into sentences while preserving line breaks, then drop pure-fluff sentences.
+    kept_sentences: list[str] = []
+    dropped_sentences = 0
+    for block in prompt.splitlines():
+        if not block.strip():
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+", block.strip()):
+            if _FLUFF_SENTENCE_RE.search(sent) and not _TASK_ANCHOR_RE.search(sent):
+                dropped_sentences += 1
+                continue
+            kept_sentences.append(sent)
+
+    out = " ".join(kept_sentences) if kept_sentences else prompt
+    removed = dropped_sentences
     for pattern, repl in _FILLERS:
         out, n = re.subn(pattern, repl, out, flags=re.IGNORECASE)
         removed += n
 
-    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in out.splitlines()]
-    out = "\n".join(ln for ln in lines if ln)
-    out = re.sub(r"\s+([.,;:])", r"\1", out).strip()
+    out = re.sub(r"[ \t]+", " ", out)
+    out = re.sub(r"\s+([.,;:?])", r"\1", out).strip()
     if out and out[0].islower():
         out = out[0].upper() + out[1:]
 
-    advice = classify_task_and_model(prompt)
-    note = f"Stripped {removed} verbose filler phrase(s) (set GEMINI_API_KEY for semantic rewrites)."
+    advice = classify_task_and_model(out)
+    note = (
+        f"Removed {dropped_sentences} filler sentence(s) and {removed - dropped_sentences} verbose phrase(s) "
+        "(set GEMINI_API_KEY for full semantic rewrites)."
+    )
     return out, advice.recommended_model, note
 
 

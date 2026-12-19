@@ -68,3 +68,27 @@ def test_bracket_citation_tokens_are_protected():
 
     kept = verify_constraints(prompt, "Cite claims with [doc_id]. Reply ONLY with the answer.")
     assert "[doc_id]" in kept["preserved"]
+
+
+def test_bloated_real_world_prompt_compression():
+    bloated = (
+        "Hey AI! First of all, I just want to say that you are absolutely amazing and I really "
+        "appreciate you taking the time to help me out with this super important task today. "
+        "As you know, I am building a very serious, cutting-edge, enterprise-grade SaaS product "
+        "that needs to be extremely polished, scalable, and totally bug-free. "
+        "Please put on your hat as a legendary 10x principal backend architect with deep mastery "
+        "of modern software engineering best practices and think very carefully before answering. "
+        "I really cannot afford any silly mistakes right now because this feature is going live soon. "
+        'So, with all of that being said, could you kindly and thoughtfully write a FastAPI POST '
+        'endpoint at /users that accepts a JSON body with email and password, returns HTTP 400 if '
+        'the email does not contain "@", and hashes the password with bcrypt before returning the '
+        "user object without the password field? "
+        "Do not skip anything important! Thank you so much again for your patience—you are truly a lifesaver!"
+    )
+    compressed, _, _ = rule_based_compress(bloated)
+    orig_tok, _ = count_tokens(bloated)
+    opt_tok, _ = count_tokens(compressed)
+    assert opt_tok < orig_tok * 0.4
+    assert "/users" in compressed
+    assert "400" in compressed
+    assert "bcrypt" in compressed
