@@ -15,11 +15,24 @@ except ImportError:
 
 MODEL_PRICING_USD_PER_1M: dict[str, float] = {
     "gpt-4o": 2.50,
-    "claude-3.5-sonnet": 3.00,
-    "gemini-2.5-pro": 1.25,
     "gpt-4o-mini": 0.15,
+    "o3-mini": 1.10,
+    "claude-opus-4": 15.00,
+    "claude-3.5-sonnet": 3.00,
+    "claude-3.5-haiku": 0.80,
+    "gemini-2.5-pro": 1.25,
     "gemini-2.5-flash": 0.15,
+    "gemini-2.5-flash-lite": 0.08,
     "custom": 5.00,
+}
+
+# Models organized by developer tool/platform (fast tier vs. reasoning tier).
+TOOL_MODELS: dict[str, dict[str, str]] = {
+    "direct-api": {"fast": "gemini-2.5-flash / gpt-4o-mini", "reasoning": "claude-3.5-sonnet / gemini-2.5-pro"},
+    "antigravity": {"fast": "Gemini 2.5 Flash", "reasoning": "Gemini 2.5 Pro / Claude Sonnet"},
+    "cursor": {"fast": "gpt-4o-mini / gemini-2.5-flash", "reasoning": "claude-3.5-sonnet / o3-mini"},
+    "claude-code": {"fast": "Claude 3.5 Haiku", "reasoning": "Claude 3.5 Sonnet / Opus"},
+    "copilot": {"fast": "GPT-4o mini", "reasoning": "Claude 3.5 Sonnet / GPT-4o"},
 }
 
 # Conservative inference baseline: ~0.35 Wh / 1k tokens, ~400 g CO2e / kWh global grid avg.
@@ -72,9 +85,10 @@ class ModelAdvice:
     rationale: str
 
 
-def classify_task_and_model(prompt: str) -> ModelAdvice:
+def classify_task_and_model(prompt: str, tool: str = "direct-api") -> ModelAdvice:
     lower = prompt.lower()
     caps: list[str] = []
+    tiers = TOOL_MODELS.get(tool, TOOL_MODELS["direct-api"])
 
     if any(w in lower for w in ("json", "xml", "csv", "yaml", "schema", "keys")):
         caps.append("structured-output")
@@ -98,30 +112,30 @@ def classify_task_and_model(prompt: str) -> ModelAdvice:
         return ModelAdvice(
             task_type="Complex reasoning / coding",
             capabilities=caps,
-            recommended_model="claude-3.5-sonnet / gemini-2.5-pro",
+            recommended_model=tiers["reasoning"],
             recommended_price_per_1m=1.25,
-            rationale="Prompt requires multi-step reasoning or complex code; use a mid/high-tier reasoning model.",
+            rationale="Prompt requires multi-step reasoning or complex code; use your tool's reasoning tier.",
         )
     if "coding" in caps or "tool-use" in caps:
         return ModelAdvice(
             task_type="Code or agent tool-use",
             capabilities=caps,
-            recommended_model="gemini-2.5-flash / gpt-4o-mini",
+            recommended_model=tiers["fast"],
             recommended_price_per_1m=0.15,
-            rationale="Scoped code/tool prompts run reliably on fast small models with structured outputs.",
+            rationale="Scoped code/tool prompts run reliably on fast models with structured outputs.",
         )
     if any(c in caps for c in ("classification", "extraction", "summarization", "structured-output")):
         return ModelAdvice(
             task_type="Classification / extraction / summary",
             capabilities=caps,
-            recommended_model="gemini-2.5-flash / gpt-4o-mini",
+            recommended_model=tiers["fast"],
             recommended_price_per_1m=0.15,
-            rationale="Deterministic classification/extraction tasks do not need frontier models; small models cut cost ~90%.",
+            rationale="Deterministic classification/extraction tasks do not need frontier models; fast models cut cost ~90%.",
         )
     return ModelAdvice(
         task_type="General text generation",
         capabilities=caps,
-        recommended_model="gemini-2.5-flash",
+        recommended_model=tiers["fast"],
         recommended_price_per_1m=0.15,
         rationale="Standard text generation fits fast, low-energy models without quality loss.",
     )

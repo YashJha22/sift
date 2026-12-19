@@ -19,6 +19,9 @@ def test_classify_task_and_model():
     assert "deep-reasoning" in deep.capabilities
     assert "sonnet" in deep.recommended_model or "pro" in deep.recommended_model
 
+    agy = classify_task_and_model("Classify this JSON ticket.", tool="antigravity")
+    assert agy.recommended_model == "Gemini 2.5 Flash"
+
 
 def test_count_tokens_positive():
     tokens, name = count_tokens("Return valid JSON with keys id and status.")
