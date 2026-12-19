@@ -37,16 +37,17 @@
 }
 
 :root {
-  --page: #e9eee7;
-  --sheet: #fbfcf9;
-  --ink: #17283d;
-  --ink-2: #44546a;
-  --ink-3: #6a788a;
-  --rule: #ccd5cb;
-  --rule-2: #b3bfb2;
-  --red: #c0283b;
-  --pine: #1d6a50;
-  --mark: rgba(246, 223, 99, 0.8);
+  --violet: #2c1f33;
+  --violet-soft: #3d2c47;
+  --gold: #b9a38b;
+  --gold-light: #d8c9b6;
+  --gold-pale: #e8dfd2;
+  --ink: #2c1f33;
+  --ink-2: #44344d;
+  --ink-3: #4c3c55;
+  --wine: #7a1530;
+  --line-page: rgba(185, 163, 139, 0.3);
+  --line-sheet: rgba(44, 31, 51, 0.28);
   --serif: "Newsreader", "Iowan Old Style", Palatino, Georgia, serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 }
@@ -61,8 +62,8 @@
 
 body {
   margin: 0;
-  background: var(--page);
-  color: var(--ink);
+  background: var(--violet);
+  color: var(--gold-light);
   font-family: var(--serif);
   font-size: 17px;
   line-height: 1.55;
@@ -70,12 +71,16 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--gold-light);
   outline-offset: 2px;
 }
 
+.sheet :focus-visible {
+  outline-color: var(--violet);
+}
+
 .masthead {
-  border-bottom: 1px solid var(--rule-2);
+  border-bottom: 1px solid var(--line-page);
 }
 
 .masthead-inner {
@@ -91,7 +96,7 @@ body {
   font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.03em;
-  color: var(--ink);
+  color: var(--gold-pale);
   text-decoration: none;
 }
 
@@ -107,23 +112,23 @@ body {
   padding: 2px 0;
   font: inherit;
   font-size: 17px;
-  color: var(--ink-2);
+  color: var(--gold);
   cursor: pointer;
   border-bottom: 2px solid transparent;
 }
 
 .nav-item:hover {
-  color: var(--ink);
+  color: var(--gold-pale);
 }
 
 .nav-item.active {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
+  color: var(--gold-pale);
+  border-bottom-color: var(--gold);
 }
 
 .export-link {
   font-size: 15px;
-  color: var(--ink-2);
+  color: var(--gold);
 }
 
 .page {
@@ -139,6 +144,7 @@ body {
 h1 {
   margin: 0;
   max-width: 21ch;
+  color: var(--gold-pale);
   font-size: clamp(32px, 4.6vw, 52px);
   font-weight: 400;
   line-height: 1.06;
@@ -149,7 +155,7 @@ h1 {
   margin: 14px 0 0;
   max-width: 58ch;
   font-size: 20px;
-  color: var(--ink-2);
+  color: var(--gold-light);
 }
 
 h2 {
@@ -160,8 +166,8 @@ h2 {
 }
 
 .sheet {
-  background: var(--sheet);
-  border: 1px solid var(--rule-2);
+  background: var(--gold);
+  color: var(--ink);
   border-radius: 3px;
   padding: 26px 28px;
 }
@@ -178,9 +184,9 @@ textarea {
   width: 100%;
   min-height: 190px;
   padding: 14px 16px;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--line-sheet);
   border-radius: 2px;
-  background: #ffffff;
+  background: var(--gold-pale);
   color: var(--ink);
   font-family: var(--mono);
   font-size: 14px;
@@ -189,7 +195,7 @@ textarea {
 }
 
 textarea::placeholder {
-  color: var(--ink-3);
+  color: #6b5a73;
 }
 
 .presets {
@@ -210,7 +216,7 @@ textarea::placeholder {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: var(--rule-2);
+  text-decoration-color: rgba(44, 31, 51, 0.45);
   cursor: pointer;
 }
 
@@ -232,7 +238,7 @@ textarea::placeholder {
   gap: 16px 24px;
   margin-top: 22px;
   padding-top: 20px;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line-sheet);
 }
 
 .inline-field {
@@ -248,9 +254,9 @@ input[type="number"],
 input[type="url"] {
   min-width: 240px;
   padding: 9px 11px;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--line-sheet);
   border-radius: 2px;
-  background: #ffffff;
+  background: var(--gold-pale);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -267,8 +273,8 @@ input[type="number"] {
   padding: 12px 26px;
   border: none;
   border-radius: 3px;
-  background: var(--ink);
-  color: var(--sheet);
+  background: var(--violet);
+  color: var(--gold-light);
   font: inherit;
   font-size: 18px;
   font-weight: 600;
@@ -276,34 +282,36 @@ input[type="number"] {
 }
 
 .primary-btn:hover {
-  background: #0e1b2c;
+  background: var(--violet-soft);
+  color: var(--gold-pale);
 }
 
 .primary-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: wait;
 }
 
 .secondary-btn {
   padding: 7px 16px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--violet);
   border-radius: 3px;
   background: transparent;
-  color: var(--ink);
+  color: var(--violet);
   font: inherit;
   font-size: 16px;
   cursor: pointer;
 }
 
 .secondary-btn:hover {
-  background: var(--ink);
-  color: var(--sheet);
+  background: var(--violet);
+  color: var(--gold-pale);
 }
 
 .error-text {
   margin: 12px 0 0;
-  color: var(--red);
+  color: var(--wine);
   font-size: 16px;
+  font-weight: 600;
 }
 
 .proof {
@@ -320,7 +328,7 @@ input[type="number"] {
 .legend {
   margin: 0 0 18px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--line-sheet);
   font-size: 16px;
   color: var(--ink-2);
 }
@@ -332,8 +340,8 @@ input[type="number"] {
 }
 
 .cut {
-  color: var(--red);
-  background-image: linear-gradient(var(--red), var(--red));
+  color: var(--wine);
+  background-image: linear-gradient(var(--wine), var(--wine));
   background-repeat: no-repeat;
   background-position: 0 58%;
   background-size: 0% 2px;
@@ -346,9 +354,9 @@ input[type="number"] {
 }
 
 mark.keep {
-  background: var(--mark);
-  color: inherit;
-  padding: 0 3px;
+  background: var(--violet);
+  color: var(--gold-pale);
+  padding: 1px 5px;
   margin: 0 -1px;
   border-radius: 2px;
   -webkit-box-decoration-break: clone;
@@ -356,9 +364,10 @@ mark.keep {
 }
 
 ins {
-  color: var(--pine);
+  color: var(--ink);
   text-decoration: none;
-  border-bottom: 2px solid var(--pine);
+  font-weight: 600;
+  border-bottom: 2px solid var(--ink);
 }
 
 .ledger {
@@ -368,7 +377,7 @@ ins {
 
 .ledger-lead {
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--line-sheet);
 }
 
 .ledger-big {
@@ -377,7 +386,7 @@ ins {
   font-weight: 400;
   line-height: 1;
   letter-spacing: -0.03em;
-  color: var(--pine);
+  color: var(--violet);
 }
 
 .ledger-caption {
@@ -409,7 +418,7 @@ ins {
 input[type="range"] {
   width: 100%;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--violet);
   cursor: pointer;
 }
 
@@ -428,7 +437,7 @@ input[type="range"]:focus-visible {
   align-items: baseline;
   gap: 16px;
   padding: 9px 0;
-  border-bottom: 1px dotted var(--rule-2);
+  border-bottom: 1px dotted rgba(44, 31, 51, 0.45);
 }
 
 .row dt {
@@ -448,7 +457,8 @@ input[type="range"]:focus-visible {
 .missing {
   margin: 10px 0 0;
   font-size: 15px;
-  color: var(--red);
+  font-weight: 600;
+  color: var(--wine);
 }
 
 .route {
@@ -475,7 +485,7 @@ input[type="range"]:focus-visible {
 .method {
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line-sheet);
   font-size: 15px;
   color: var(--ink-2);
 }
@@ -507,8 +517,8 @@ input[type="range"]:focus-visible {
 .clean-text {
   margin: 0;
   padding: 16px 18px;
-  background: #ffffff;
-  border: 1px solid var(--rule-2);
+  background: var(--gold-pale);
+  border: 1px solid var(--line-sheet);
   border-radius: 2px;
   font-family: var(--mono);
   font-size: 14px;
@@ -520,7 +530,7 @@ input[type="range"]:focus-visible {
 .notes {
   margin: 12px 0 0;
   font-size: 15px;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .repo-form {
@@ -548,10 +558,11 @@ input[type="range"]:focus-visible {
   margin: 0;
   font-size: 22px;
   line-height: 1.35;
+  color: var(--gold-light);
 }
 
 .repo-summary strong {
-  color: var(--pine);
+  color: var(--gold-pale);
   font-weight: 600;
 }
 
@@ -565,7 +576,6 @@ input[type="range"]:focus-visible {
 .finding-delta {
   margin: 4px 0 0;
   font-size: 18px;
-  color: var(--pine);
   font-weight: 600;
 }
 
@@ -587,8 +597,8 @@ input[type="range"]:focus-visible {
 .finding pre {
   margin: 10px 0 0;
   padding: 14px 16px;
-  background: #ffffff;
-  border: 1px solid var(--rule-2);
+  background: var(--gold-pale);
+  border: 1px solid var(--line-sheet);
   border-radius: 2px;
   font-family: var(--mono);
   font-size: 13px;
@@ -608,7 +618,7 @@ input[type="range"]:focus-visible {
   align-items: baseline;
   gap: 20px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--line-sheet);
 }
 
 .history-text {
@@ -631,7 +641,8 @@ input[type="range"]:focus-visible {
   padding: 0;
   font: inherit;
   font-size: 15px;
-  color: var(--red);
+  font-weight: 600;
+  color: var(--wine);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
