@@ -2,6 +2,7 @@ const heroForm = document.getElementById("hero-form");
 const heroInput = document.getElementById("hero-input");
 const promptInput = document.getElementById("prompt-input");
 const liveCount = document.getElementById("live-count");
+const toolSelect = document.getElementById("tool-select");
 const modelSelect = document.getElementById("model-select");
 const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
@@ -26,10 +27,62 @@ const repoResults = document.getElementById("repo-results");
 
 const MODEL_PRICES = {
   "gpt-4o": 2.5,
-  "claude-3.5-sonnet": 3.0,
-  "gemini-2.5-pro": 1.25,
   "gpt-4o-mini": 0.15,
+  "o3-mini": 1.1,
+  "claude-opus-4": 15.0,
+  "claude-3.5-sonnet": 3.0,
+  "claude-3.5-haiku": 0.8,
+  "gemini-2.5-pro": 1.25,
+  "gemini-2.5-flash": 0.15,
+  "gemini-2.5-flash-lite": 0.08,
 };
+
+const TOOL_CATALOG = {
+  antigravity: [
+    ["gemini-2.5-pro", "Gemini 2.5 Pro ($1.25 / 1M)"],
+    ["claude-3.5-sonnet", "Claude Sonnet ($3.00 / 1M)"],
+    ["gemini-2.5-flash", "Gemini 2.5 Flash ($0.15 / 1M)"],
+    ["gemini-2.5-flash-lite", "Gemini Flash Lite ($0.08 / 1M)"],
+  ],
+  cursor: [
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["o3-mini", "o3-mini ($1.10 / 1M)"],
+    ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+  ],
+  "claude-code": [
+    ["claude-opus-4", "Claude Opus 4 ($15.00 / 1M)"],
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["claude-3.5-haiku", "Claude 3.5 Haiku ($0.80 / 1M)"],
+  ],
+  copilot: [
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+  ],
+  "direct-api": [
+    ["gpt-4o", "GPT-4o ($2.50 / 1M)"],
+    ["claude-3.5-sonnet", "Claude 3.5 Sonnet ($3.00 / 1M)"],
+    ["gemini-2.5-pro", "Gemini 2.5 Pro ($1.25 / 1M)"],
+    ["gpt-4o-mini", "GPT-4o mini ($0.15 / 1M)"],
+    ["custom", "Custom rate"],
+  ],
+};
+
+function populateModelsForTool() {
+  const models = TOOL_CATALOG[toolSelect.value] || TOOL_CATALOG["direct-api"];
+  modelSelect.textContent = "";
+  models.forEach(([value, label]) => {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    modelSelect.appendChild(opt);
+  });
+  customPriceWrap.hidden = modelSelect.value !== "custom";
+  renderLedger();
+}
+
+toolSelect.addEventListener("change", populateModelsForTool);
 
 const PRESETS = {
   support: [
@@ -351,6 +404,7 @@ optimizeBtn.addEventListener("click", async () => {
   const payload = {
     prompt,
     monthly_calls: Number(callsSlider.value),
+    tool: toolSelect.value,
     model_preset: modelSelect.value,
   };
   if (modelSelect.value === "custom") payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
@@ -485,5 +539,6 @@ scanRepoBtn.addEventListener("click", async () => {
   }
 });
 
+populateModelsForTool();
 updateWordCount();
 loadHistory();

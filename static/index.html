@@ -73,14 +73,18 @@
 
         <div class="run-row">
           <label class="inline-field">
-            <span>Current model</span>
-            <select id="model-select">
-              <option value="gpt-4o">GPT-4o ($2.50 / 1M)</option>
-              <option value="claude-3.5-sonnet">Claude 3.5 Sonnet ($3.00 / 1M)</option>
-              <option value="gemini-2.5-pro">Gemini 2.5 Pro ($1.25 / 1M)</option>
-              <option value="gpt-4o-mini">GPT-4o mini ($0.15 / 1M)</option>
-              <option value="custom">Custom rate</option>
+            <span>Tool / IDE</span>
+            <select id="tool-select">
+              <option value="antigravity">Antigravity</option>
+              <option value="cursor">Cursor</option>
+              <option value="claude-code">Claude Code</option>
+              <option value="copilot">GitHub Copilot</option>
+              <option value="direct-api">Direct API</option>
             </select>
+          </label>
+          <label class="inline-field">
+            <span>Current model</span>
+            <select id="model-select"></select>
           </label>
           <label class="inline-field" id="custom-price-wrap" hidden>
             <span>Dollars per 1M tokens</span>
@@ -209,6 +213,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>
