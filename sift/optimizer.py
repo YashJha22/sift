@@ -16,6 +16,7 @@ except ImportError:
 MODEL_PRICING_USD_PER_1M: dict[str, float] = {
     "gpt-4o": 2.50,
     "gpt-4o-mini": 0.15,
+    "o3": 10.00,
     "o3-mini": 1.10,
     "claude-opus-4": 15.00,
     "claude-3.5-sonnet": 3.00,
@@ -30,9 +31,13 @@ MODEL_PRICING_USD_PER_1M: dict[str, float] = {
 TOOL_MODELS: dict[str, dict[str, str]] = {
     "direct-api": {"fast": "gemini-2.5-flash / gpt-4o-mini", "reasoning": "claude-3.5-sonnet / gemini-2.5-pro"},
     "antigravity": {"fast": "Gemini 2.5 Flash", "reasoning": "Gemini 2.5 Pro / Claude Sonnet"},
-    "cursor": {"fast": "gpt-4o-mini / gemini-2.5-flash", "reasoning": "claude-3.5-sonnet / o3-mini"},
-    "claude-code": {"fast": "Claude 3.5 Haiku", "reasoning": "Claude 3.5 Sonnet / Opus"},
+    "openai": {"fast": "GPT-4o mini", "reasoning": "o3 / GPT-4o"},
+    "codex": {"fast": "GPT-4o mini", "reasoning": "o3 / o3-mini"},
+    "claude-code": {"fast": "Claude 3.5 Haiku", "reasoning": "Claude 3.5 Sonnet / Opus 4"},
+    "cursor": {"fast": "GPT-4o mini / Gemini 2.5 Flash", "reasoning": "Claude 3.5 Sonnet / o3-mini"},
+    "windsurf": {"fast": "Gemini 2.5 Flash / GPT-4o mini", "reasoning": "Claude 3.5 Sonnet / GPT-4o"},
     "copilot": {"fast": "GPT-4o mini", "reasoning": "Claude 3.5 Sonnet / GPT-4o"},
+    "gemini": {"fast": "Gemini 2.5 Flash", "reasoning": "Gemini 2.5 Pro"},
 }
 
 # Conservative inference baseline: ~0.35 Wh / 1k tokens, ~400 g CO2e / kWh global grid avg.
