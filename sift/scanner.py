@@ -73,3 +73,88 @@ def _prioritize_paths(tree_items: list[dict]) -> list[str]:
     return candidates[:MAX_FILES]
 
 
+async def scan_github_repo(
+    repo_url: str,
+    monthly_calls: int,
+    model_preset: str,
+    custom_price: float | None,
+) -> dict:
+    owner, repo = parse_github_repo(repo_url)
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "sift-scanner"}
+
+    async with httpx.AsyncClient(timeout=20, headers=headers) as client:
+        tree_resp = await client.get(
+            f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
+        )
+        if tree_resp.status_code == 404:
+            raise ValueError("Repository not found or is private.")
+        tree_resp.raise_for_status()
+        tree = tree_resp.json().get("tree", [])
+
+        paths = _prioritize_paths(tree)
+        extracted: list[dict[str, str]] = []
+
+        for path in paths:
+            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{path}"
+            file_resp = await client.get(raw_url)
+            if file_resp.status_code != 200:
+                continue
+            extracted.extend(extract_prompts_from_source(path, file_resp.text))
+
+    price = resolve_price(model_preset, custom_price)
+    findings: list[dict] = []
+    total_orig = 0
+    total_opt = 0
+    total_usd = 0.0
+    total_wh = 0.0
+    total_co2 = 0.0
+
+    for item in extracted[:15]:
+        orig_tok, _ = count_tokens(item["prompt"])
+        opt_prompt, rec_model, notes = await compress_prompt(item["prompt"])
+        opt_tok, _ = count_tokens(opt_prompt)
+        saved = max(0, orig_tok - opt_tok)
+        sav = compute_savings(saved, monthly_calls, price)
+        advice = classify_task_and_model(item["prompt"])
+        constraints = verify_constraints(item["prompt"], opt_prompt)
+
+        total_orig += orig_tok
+        total_opt += opt_tok
+        total_usd += sav.usd
+        total_wh += sav.wh
+        total_co2 += sav.co2_g
+
+        findings.append({
+            "file": item["file"],
+            "symbol": item["symbol"],
+            "original_tokens": orig_tok,
+            "optimized_tokens": opt_tok,
+            "tokens_saved": saved,
+            "reduction_pct": round((saved / orig_tok) * 100.0, 1) if orig_tok else 0.0,
+            "monthly_usd_saved": sav.usd,
+            "monthly_co2_saved_g": sav.co2_g,
+            "task_type": advice.task_type,
+            "capabilities": advice.capabilities,
+            "recommended_model": rec_model,
+            "rationale": advice.rationale,
+            "preservation_pct": constraints["score_pct"],
+            "optimized_prompt": opt_prompt,
+            "notes": notes,
+        })
+
+    total_saved = max(0, total_orig - total_opt)
+    return {
+        "repo": f"{owner}/{repo}",
+        "files_scanned": len(paths),
+        "prompts_found": len(findings),
+        "totals": {
+            "original_tokens": total_orig,
+            "optimized_tokens": total_opt,
+            "tokens_saved": total_saved,
+            "reduction_pct": round((total_saved / total_orig) * 100.0, 1) if total_orig else 0.0,
+            "monthly_usd_saved": round(total_usd, 2),
+            "monthly_wh_saved": round(total_wh, 2),
+            "monthly_co2_saved_g": round(total_co2, 1),
+        },
+        "findings": findings,
+    }
