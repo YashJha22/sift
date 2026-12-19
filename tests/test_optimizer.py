@@ -56,3 +56,12 @@ def test_word_diff_marks_deletions():
     kinds = {seg["kind"] for seg in diff}
     assert "delete" in kinds
     assert "equal" in kinds
+
+
+def test_bracket_citation_tokens_are_protected():
+    prompt = "Cite every claim with [doc_id] and reply ONLY with the answer."
+    check = verify_constraints(prompt, "Cite claims, reply ONLY with the answer.")
+    assert "[doc_id]" in check["missing"]
+
+    kept = verify_constraints(prompt, "Cite claims with [doc_id]. Reply ONLY with the answer.")
+    assert "[doc_id]" in kept["preserved"]

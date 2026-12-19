@@ -162,6 +162,8 @@ def extract_constraints(prompt: str) -> list[str]:
         add(m.strip())
     for m in re.findall(r"`([^`\n]{2,40})`", prompt):
         add(m.strip())
+    for m in re.findall(r"\[[A-Za-z0-9_.-]{2,30}\]", prompt):
+        add(m)
     for m in re.findall(r"\b\d+(?:\.\d+)?%?\b", prompt):
         add(m)
     lower = prompt.lower()
