@@ -338,11 +338,16 @@ async def verify_output_parity(
 ) -> dict:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
-        orig_out = await run_prompt_once(original_prompt, sample_input, api_key)
-        opt_out = await run_prompt_once(optimized_prompt, sample_input, api_key)
-        mode = "live-gemini"
+        try:
+            orig_out = await run_prompt_once(original_prompt, sample_input, api_key)
+            opt_out = await run_prompt_once(optimized_prompt, sample_input, api_key)
+            mode = "live-gemini"
+        except (httpx.HTTPError, KeyError, ValueError):
+            check = verify_constraints(original_prompt, optimized_prompt)
+            orig_out = f"[Fallback parity check] Constraints detected: {', '.join(check['preserved']) or 'none'}"
+            opt_out = f"[Fallback parity check] Constraints preserved: {check['score_pct']}% ({len(check['missing'])} missing)"
+            mode = "offline-structural"
     else:
-        # Offline structural check when no API key is configured.
         check = verify_constraints(original_prompt, optimized_prompt)
         orig_out = f"[Offline parity check] Constraints detected: {', '.join(check['preserved']) or 'none'}"
         opt_out = f"[Offline parity check] Constraints preserved: {check['score_pct']}% ({len(check['missing'])} missing)"
