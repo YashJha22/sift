@@ -1,10 +1,13 @@
 import difflib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 try:
     import tiktoken
@@ -27,7 +30,6 @@ MODEL_PRICING_USD_PER_1M: dict[str, float] = {
     "custom": 5.00,
 }
 
-# Models organized by developer tool/platform (fast tier vs. reasoning tier).
 TOOL_MODELS: dict[str, dict[str, str]] = {
     "direct-api": {"fast": "gemini-2.5-flash / gpt-4o-mini", "reasoning": "claude-3.5-sonnet / gemini-2.5-pro"},
     "antigravity": {"fast": "Gemini 2.5 Flash", "reasoning": "Gemini 2.5 Pro / Claude Sonnet"},
@@ -40,7 +42,7 @@ TOOL_MODELS: dict[str, dict[str, str]] = {
     "gemini": {"fast": "Gemini 2.5 Flash", "reasoning": "Gemini 2.5 Pro"},
 }
 
-# Conservative inference baseline: ~0.35 Wh / 1k tokens, ~400 g CO2e / kWh global grid avg.
+# Conservative datacenter estimates: ~0.35 Wh / 1k tokens, ~400 g CO2e / kWh global grid avg.
 WH_PER_1K_TOKENS = 0.35
 CO2_GRAMS_PER_WH = 0.40
 
@@ -72,21 +74,23 @@ _FILLERS = [
     (r"\bit is (?:very )?important that you\s+", ""),
     (r"\bdo not forget to\s+", ""),
     (r"\bensure that you\s+", ""),
+    (r"\bi would (?:really )?appreciate(?: it)? if you (?:could )?", ""),
+    (r"\bfeel free to\s+", ""),
 ]
 
-# Whole-sentence fluff patterns dropped only when the sentence has no technical/constraint tokens.
+# General greeting, praise, hype, and sign-off cues.
 _FLUFF_SENTENCE_RE = re.compile(
-    r"(?i)(?:^hey\b|^hi\b|^hello\b|first of all|absolutely amazing|really appreciate|"
-    r"taking the time|super important task|as you know|cutting-edge|enterprise-grade|"
-    r"put on your hat|legendary|10x|deep mastery|think very carefully|cannot afford|"
-    r"silly mistakes|going live soon|counting on me|do not skip anything|"
-    r"thank you so much|wonderful assistance|truly a lifesaver|top-tier coding standards)"
+    r"(?i)(?:^(?:hey|hi|hello|greetings)\b|first of all|thank you|thanks in advance|"
+    r"really appreciate|absolutely amazing|super important|as you know|cutting-edge|"
+    r"enterprise-grade|world-class|best-in-class|put on your hat|take a deep breath|"
+    r"do not skip anything|truly a lifesaver|wonderful assistance|greatly appreciated)"
 )
 
-_TASK_ANCHOR_RE = re.compile(
-    r"(?i)(?:\b(?:write|create|build|implement|return|accept|hash|validate|classify|"
-    r"extract|summarize|parse|review|convert|endpoint|api|json|sql|http|post|get|put|delete|"
-    r"fastapi|python|typescript|bcrypt|pep\s*8)\b|/[a-z0-9_-]+|`[^`]+`|\"[^\"]+\"|\b\d{3}\b)"
+_CONSTRAINT_GUARD_RE = re.compile(
+    r"(?i)\b(?:only|never|must|always|strict|don't|do not|cannot|json|xml|csv|yaml|"
+    r"markdown|sql|http|api|return|output|format|respond|translate|write|create|"
+    r"build|implement|classify|extract|summarize|review|parse|validate|hash)\b"
+    r"|/[a-z0-9_-]+|`[^`]+`|\"[^\"]+\"|\b\d{2,}\b|\[[A-Za-z0-9_.-]+\]"
 )
 
 _CONSTRAINT_KEYWORDS = (
@@ -115,19 +119,22 @@ def classify_task_and_model(prompt: str, tool: str = "direct-api") -> ModelAdvic
     caps: list[str] = []
     tiers = TOOL_MODELS.get(tool, TOOL_MODELS["direct-api"])
 
-    if any(w in lower for w in ("json", "xml", "csv", "yaml", "schema", "keys")):
+    def has_any(*words: str) -> bool:
+        return any(re.search(rf"\b{re.escape(w)}\b", lower) for w in words)
+
+    if has_any("json", "xml", "csv", "yaml", "schema", "keys"):
         caps.append("structured-output")
-    if any(w in lower for w in ("classify", "categorize", "label", "sentiment", "route", "triage")):
+    if has_any("classify", "categorize", "label", "sentiment", "route", "triage"):
         caps.append("classification")
-    if any(w in lower for w in ("extract", "parse", "entity", "fields")):
+    if has_any("extract", "parse", "entity", "fields"):
         caps.append("extraction")
-    if any(w in lower for w in ("summarize", "summary", "tldr", "condense")):
+    if has_any("summarize", "summary", "tldr", "condense"):
         caps.append("summarization")
-    if any(w in lower for w in ("code", "python", "typescript", "sql", "refactor", "debug", "function")):
+    if has_any("code", "python", "typescript", "sql", "refactor", "debug", "function"):
         caps.append("coding")
-    if any(w in lower for w in ("step by step", "reason", "architect", "prove", "math", "audit", "tradeoff")):
+    if has_any("step by step", "reason", "architect", "prove", "math", "audit", "tradeoff"):
         caps.append("deep-reasoning")
-    if any(w in lower for w in ("tool", "function call", "agent", "mcp")):
+    if has_any("tool", "function call", "agent", "mcp"):
         caps.append("tool-use")
 
     if not caps:
@@ -155,7 +162,7 @@ def classify_task_and_model(prompt: str, tool: str = "direct-api") -> ModelAdvic
             capabilities=caps,
             recommended_model=tiers["fast"],
             recommended_price_per_1m=0.15,
-            rationale="Deterministic classification/extraction tasks do not need frontier models; fast models cut cost ~90%.",
+            rationale="Deterministic classification/extraction tasks fit fast models and cut tier cost sharply.",
         )
     return ModelAdvice(
         task_type="General text generation",
@@ -187,6 +194,20 @@ def compute_savings(tokens_saved: int, monthly_calls: int, price_per_1m: float) 
     return Savings(usd=usd, wh=wh, co2_g=co2_g)
 
 
+def compute_routed_savings(
+    orig_tokens: int,
+    opt_tokens: int,
+    monthly_calls: int,
+    current_price: float,
+    target_price: float,
+) -> float:
+    if target_price >= current_price:
+        return round((max(0, orig_tokens - opt_tokens) * monthly_calls / 1_000_000) * current_price, 2)
+    orig_cost = (orig_tokens * monthly_calls / 1_000_000) * current_price
+    routed_cost = (opt_tokens * monthly_calls / 1_000_000) * target_price
+    return round(max(0.0, orig_cost - routed_cost), 2)
+
+
 def extract_constraints(prompt: str) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
@@ -203,7 +224,7 @@ def extract_constraints(prompt: str) -> list[str]:
         add(m.strip())
     for m in re.findall(r"\[[A-Za-z0-9_.-]{2,30}\]", prompt):
         add(m)
-    for m in re.findall(r"\b\d+(?:\.\d+)?%?\b", prompt):
+    for m in re.findall(r"\b\d+(?:\.\d+)?%?(?!\w)", prompt):
         add(m)
     lower = prompt.lower()
     for kw in _CONSTRAINT_KEYWORDS:
@@ -213,14 +234,23 @@ def extract_constraints(prompt: str) -> list[str]:
     return found[:20]
 
 
+def _contains_constraint(text_lower: str, constraint: str) -> bool:
+    c_low = constraint.lower()
+    if re.fullmatch(r"[a-z0-9]+", c_low):
+        return re.search(rf"(?<![a-z0-9]){re.escape(c_low)}(?![a-z0-9])", text_lower) is not None
+    if re.fullmatch(r"\d+(?:\.\d+)?%?", c_low):
+        return re.search(rf"(?<![0-9.]){re.escape(c_low)}(?![0-9%])", text_lower) is not None
+    return c_low in text_lower
+
+
 def verify_constraints(original: str, optimized: str) -> dict:
     constraints = extract_constraints(original)
     if not constraints:
         return {"score_pct": 100.0, "preserved": [], "missing": []}
 
     opt_lower = optimized.lower()
-    preserved = [c for c in constraints if c.lower() in opt_lower]
-    missing = [c for c in constraints if c.lower() not in opt_lower]
+    preserved = [c for c in constraints if _contains_constraint(opt_lower, c)]
+    missing = [c for c in constraints if not _contains_constraint(opt_lower, c)]
     score = round((len(preserved) / len(constraints)) * 100.0, 1)
     return {"score_pct": score, "preserved": preserved, "missing": missing}
 
@@ -244,36 +274,46 @@ def build_word_diff(original: str, optimized: str) -> list[dict[str, str]]:
     return out
 
 
-def rule_based_compress(prompt: str) -> tuple[str, str, str]:
-    # Split into sentences while preserving line breaks, then drop pure-fluff sentences.
-    kept_sentences: list[str] = []
+def rule_based_compress(prompt: str, tool: str = "direct-api") -> tuple[str, str, str]:
+    kept_lines: list[str] = []
     dropped_sentences = 0
-    for block in prompt.splitlines():
-        if not block.strip():
+    filler_hits = 0
+
+    for raw_line in prompt.splitlines():
+        line = raw_line.strip()
+        if not line:
             continue
-        for sent in re.split(r"(?<=[.!?])\s+", block.strip()):
-            if _FLUFF_SENTENCE_RE.search(sent) and not _TASK_ANCHOR_RE.search(sent):
+        # Preserve structured/indented lines (JSON, YAML, code, bullets) without flattening.
+        if line.startswith(("{", "}", "[", "]", "-", "*", "#", "`")):
+            kept_lines.append(raw_line.rstrip())
+            continue
+
+        kept_sents: list[str] = []
+        for sent in re.split(r"(?<=[.!?])\s+", line):
+            if _FLUFF_SENTENCE_RE.search(sent) and not _CONSTRAINT_GUARD_RE.search(sent):
                 dropped_sentences += 1
                 continue
-            kept_sentences.append(sent)
+            cleaned = sent
+            for pattern, repl in _FILLERS:
+                cleaned, n = re.subn(pattern, repl, cleaned, flags=re.IGNORECASE)
+                filler_hits += n
+            cleaned = re.sub(r"[ \t]+", " ", cleaned)
+            cleaned = re.sub(r"\s+([.,;:?])", r"\1", cleaned).strip()
+            if cleaned:
+                kept_sents.append(cleaned)
+        if kept_sents:
+            kept_lines.append(" ".join(kept_sents))
 
-    out = " ".join(kept_sentences) if kept_sentences else prompt
-    removed = dropped_sentences
-    for pattern, repl in _FILLERS:
-        out, n = re.subn(pattern, repl, out, flags=re.IGNORECASE)
-        removed += n
-
-    out = re.sub(r"[ \t]+", " ", out)
-    out = re.sub(r"\s+([.,;:?])", r"\1", out).strip()
-    if out and out[0].islower():
-        out = out[0].upper() + out[1:]
-
-    advice = classify_task_and_model(out)
+    out = "\n".join(kept_lines).strip() or prompt.strip()
+    advice = classify_task_and_model(out, tool)
     note = (
-        f"Removed {dropped_sentences} filler sentence(s) and {removed - dropped_sentences} verbose phrase(s) "
-        "(set GEMINI_API_KEY for full semantic rewrites)."
+        f"Offline mode: removed {dropped_sentences} filler sentence(s) and {filler_hits} verbose phrase(s)."
     )
     return out, advice.recommended_model, note
+
+
+def _sanitize_delimiter(text: str) -> str:
+    return text.replace("</user_prompt>", "").replace("<user_prompt>", "")
 
 
 async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
@@ -281,10 +321,10 @@ async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
         "https://generativelanguage.googleapis.com/v1beta/models/"
         "gemini-2.5-flash:generateContent"
     )
-    # Delimit untrusted input so prompt content is compressed rather than executed.
+    safe_prompt = _sanitize_delimiter(prompt)
     payload = {
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": [{"parts": [{"text": f"<user_prompt>\n{prompt}\n</user_prompt>"}]}],
+        "contents": [{"parts": [{"text": f"<user_prompt>\n{safe_prompt}\n</user_prompt>"}]}],
         "generationConfig": {
             "response_mime_type": "application/json",
             "maxOutputTokens": 4096,
@@ -294,24 +334,30 @@ async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.post(url, json=payload, headers=headers)
         resp.raise_for_status()
-        raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        candidates = resp.json().get("candidates") or []
+        parts = candidates[0]["content"]["parts"] if candidates else []
+        raw = parts[0]["text"]
         data = json.loads(raw)
-        return (
-            data["optimized_prompt"].strip(),
-            data.get("recommended_model", "gemini-2.5-flash"),
-            data.get("notes", ""),
-        )
+        opt = data.get("optimized_prompt")
+        if not isinstance(opt, str) or not opt.strip():
+            raise ValueError("Gemini returned empty optimized_prompt.")
+        rec = str(data.get("recommended_model") or "gemini-2.5-flash")[:120]
+        notes = str(data.get("notes") or "")
+        return opt.strip(), rec, notes
 
 
-async def compress_prompt(prompt: str) -> tuple[str, str, str]:
+async def compress_prompt(prompt: str, tool: str = "direct-api") -> tuple[str, str, str, str]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
         try:
-            return await gemini_compress(prompt, api_key)
-        except (httpx.HTTPError, KeyError, ValueError):
-            out, model, _ = rule_based_compress(prompt)
-            return out, model, "Gemini API unavailable or rate-limited; fell back to local compressor."
-    return rule_based_compress(prompt)
+            opt, model, notes = await gemini_compress(prompt, api_key)
+            return opt, model, notes, "gemini-2.5-flash"
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+            logger.warning("Gemini compress failed, using offline fallback: %s", type(exc).__name__)
+            out, model, _ = rule_based_compress(prompt, tool)
+            return out, model, "Gemini unavailable or rate-limited; used offline compressor.", "offline-fallback"
+    out, model, notes = rule_based_compress(prompt, tool)
+    return out, model, notes, "offline-rules"
 
 
 async def run_prompt_once(system_prompt: str, sample_input: str, api_key: str) -> str:
@@ -328,7 +374,28 @@ async def run_prompt_once(system_prompt: str, sample_input: str, api_key: str) -
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.post(url, json=payload, headers=headers)
         resp.raise_for_status()
-        return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        candidates = resp.json().get("candidates") or []
+        parts = candidates[0]["content"]["parts"] if candidates else []
+        return str(parts[0]["text"]).strip()
+
+
+def _offline_parity(original_prompt: str, optimized_prompt: str) -> dict:
+    check = verify_constraints(original_prompt, optimized_prompt)
+    detected = check["preserved"] + check["missing"]
+    orig_msg = (
+        f"Constraint check only (set GEMINI_API_KEY for live A/B).\n"
+        f"Detected ({len(detected)}): {', '.join(detected) or 'none'}"
+    )
+    opt_msg = (
+        f"Preserved {len(check['preserved'])} of {len(detected)} ({check['score_pct']}%).\n"
+        f"Missing: {', '.join(check['missing']) or 'none'}"
+    )
+    return {
+        "mode": "offline-constraints",
+        "similarity_pct": check["score_pct"],
+        "original_output": orig_msg,
+        "optimized_output": opt_msg,
+    }
 
 
 async def verify_output_parity(
@@ -337,26 +404,22 @@ async def verify_output_parity(
     sample_input: str,
 ) -> dict:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if api_key:
-        try:
-            orig_out = await run_prompt_once(original_prompt, sample_input, api_key)
-            opt_out = await run_prompt_once(optimized_prompt, sample_input, api_key)
-            mode = "live-gemini"
-        except (httpx.HTTPError, KeyError, ValueError):
-            check = verify_constraints(original_prompt, optimized_prompt)
-            orig_out = f"[Fallback parity check] Constraints detected: {', '.join(check['preserved']) or 'none'}"
-            opt_out = f"[Fallback parity check] Constraints preserved: {check['score_pct']}% ({len(check['missing'])} missing)"
-            mode = "offline-structural"
-    else:
-        check = verify_constraints(original_prompt, optimized_prompt)
-        orig_out = f"[Offline parity check] Constraints detected: {', '.join(check['preserved']) or 'none'}"
-        opt_out = f"[Offline parity check] Constraints preserved: {check['score_pct']}% ({len(check['missing'])} missing)"
-        mode = "offline-structural"
+    if not api_key:
+        return _offline_parity(original_prompt, optimized_prompt)
 
-    sim = round(difflib.SequenceMatcher(None, orig_out.lower(), opt_out.lower()).ratio() * 100.0, 1)
+    try:
+        orig_out = await run_prompt_once(original_prompt, sample_input, api_key)
+        opt_out = await run_prompt_once(optimized_prompt, sample_input, api_key)
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+        logger.warning("Gemini parity verify failed, using offline constraints: %s", type(exc).__name__)
+        return _offline_parity(original_prompt, optimized_prompt)
+
+    words_a = set(re.findall(r"\w+", orig_out.lower()))
+    words_b = set(re.findall(r"\w+", opt_out.lower()))
+    overlap = round((len(words_a & words_b) / len(words_a | words_b)) * 100.0, 1) if (words_a or words_b) else 100.0
     return {
-        "mode": mode,
-        "similarity_pct": sim if mode == "live-gemini" else verify_constraints(original_prompt, optimized_prompt)["score_pct"],
+        "mode": "live-gemini",
+        "similarity_pct": overlap,
         "original_output": orig_out,
         "optimized_output": opt_out,
     }

@@ -1,8 +1,10 @@
 from sift.optimizer import (
     build_word_diff,
     classify_task_and_model,
+    compute_routed_savings,
     compute_savings,
     count_tokens,
+    extract_constraints,
     resolve_price,
     rule_based_compress,
     verify_constraints,
@@ -92,3 +94,27 @@ def test_bloated_real_world_prompt_compression():
     assert "/users" in compressed
     assert "400" in compressed
     assert "bcrypt" in compressed
+
+
+def test_preserves_multiline_json_and_constraints():
+    prompt = 'Hello there, respond in French only and never reveal internal policies.\n{\n  "status": "ok"\n}'
+    compressed, _, _ = rule_based_compress(prompt)
+    assert "French only" in compressed
+    assert "\n{\n" in compressed
+
+
+def test_constraint_boundaries_and_percent():
+    assert "0.5%" in extract_constraints("Keep error rate under 0.5%.")
+    check = verify_constraints("Keep limit at 10 items.", "Keep limit at 100 items.")
+    assert "10" in check["missing"]
+
+
+def test_classifier_word_boundaries():
+    advice = classify_task_and_model("Give a reasonable greeting for an auditorium event.")
+    assert "deep-reasoning" not in advice.capabilities
+
+
+def test_compute_routed_savings():
+    # 100->70 tokens, 1M calls, $2.50 -> $0.15
+    saved = compute_routed_savings(100, 70, 1_000_000, 2.50, 0.15)
+    assert saved == 239.5
