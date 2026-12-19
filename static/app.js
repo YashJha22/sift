@@ -1,6 +1,7 @@
 const promptInput = document.getElementById("prompt-input");
 const liveChars = document.getElementById("live-chars");
 const modelSelect = document.getElementById("model-select");
+const customPriceWrap = document.getElementById("custom-price-wrap");
 const costInput = document.getElementById("cost-input");
 const callsInput = document.getElementById("calls-input");
 const optimizeBtn = document.getElementById("optimize-btn");
@@ -21,9 +22,9 @@ const SAMPLE_PROMPT = [
   'Do not forget to keep "summary" under 25 words and never include markdown code fences.',
 ].join("\n");
 
-document.querySelectorAll(".nav-btn").forEach((btn) => {
+document.querySelectorAll(".nav-item").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.tab;
     document.querySelectorAll(".view").forEach((v) => {
@@ -45,7 +46,13 @@ document.querySelectorAll(".subtab").forEach((btn) => {
 function updateLiveCount() {
   const val = promptInput.value.trim();
   const words = val ? val.split(/\s+/).length : 0;
-  liveChars.textContent = `${words} words`;
+  liveChars.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+}
+
+function loadSample() {
+  promptInput.value = SAMPLE_PROMPT;
+  updateLiveCount();
+  promptInput.focus();
 }
 
 promptInput.addEventListener("input", updateLiveCount);
@@ -56,9 +63,10 @@ promptInput.addEventListener("keydown", (e) => {
   }
 });
 
-document.getElementById("sample-btn").addEventListener("click", () => {
-  promptInput.value = SAMPLE_PROMPT;
-  updateLiveCount();
+document.getElementById("sample-btn").addEventListener("click", loadSample);
+document.getElementById("empty-sample-btn").addEventListener("click", () => {
+  loadSample();
+  optimizeBtn.click();
 });
 
 document.getElementById("sample-repo-btn").addEventListener("click", () => {
@@ -66,7 +74,7 @@ document.getElementById("sample-repo-btn").addEventListener("click", () => {
 });
 
 modelSelect.addEventListener("change", () => {
-  costInput.hidden = modelSelect.value !== "custom";
+  customPriceWrap.hidden = modelSelect.value !== "custom";
 });
 
 copyBtn.addEventListener("click", async () => {
@@ -74,7 +82,7 @@ copyBtn.addEventListener("click", async () => {
   await navigator.clipboard.writeText(text);
   copyBtn.textContent = "Copied";
   setTimeout(() => {
-    copyBtn.textContent = "Copy";
+    copyBtn.textContent = "Copy prompt";
   }, 1200);
 });
 
@@ -99,18 +107,18 @@ async function loadHistory() {
   const res = await fetch("/api/history");
   const data = await res.json();
 
-  document.getElementById("stat-runs").textContent = `${data.totals.runs} runs`;
   document.getElementById("tab-count").textContent = data.totals.runs;
-  document.getElementById("stat-usd").textContent = `$${data.totals.monthly_usd_saved.toFixed(2)}/mo`;
-  document.getElementById("stat-wh").textContent = `${data.totals.monthly_wh_saved} Wh`;
-  document.getElementById("stat-co2").textContent = `${data.totals.monthly_co2_saved_g} g CO₂`;
+  const headerTotal = document.getElementById("header-total");
+  headerTotal.textContent = data.totals.runs
+    ? `Saved $${data.totals.monthly_usd_saved.toFixed(2)}/mo and ${data.totals.monthly_co2_saved_g} g CO₂ across ${data.totals.runs} audits`
+    : "No audits yet";
 
   const list = document.getElementById("history-list");
   list.innerHTML = "";
   if (!data.runs.length) {
     const empty = document.createElement("p");
-    empty.className = "mono-dim";
-    empty.textContent = "No runs yet.";
+    empty.className = "method-note";
+    empty.textContent = "No saved audits yet. Compress a prompt in the Optimizer tab to record one.";
     list.appendChild(empty);
     return;
   }
@@ -123,9 +131,9 @@ async function loadHistory() {
     text.className = "history-text";
     text.textContent = run.optimized_prompt;
 
-    const stats = document.createElement("div");
-    stats.className = "history-stats";
-    stats.textContent = `-${run.tokens_saved} tok · $${run.monthly_usd_saved}/mo · ${run.preservation_pct}% kept`;
+    const metrics = document.createElement("div");
+    metrics.className = "history-metrics";
+    metrics.textContent = `${run.tokens_saved} tokens saved, $${run.monthly_usd_saved}/mo`;
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -136,9 +144,9 @@ async function loadHistory() {
       await loadHistory();
     });
 
-    stats.appendChild(delBtn);
     row.appendChild(text);
-    row.appendChild(stats);
+    row.appendChild(metrics);
+    row.appendChild(delBtn);
     list.appendChild(row);
   });
 }
@@ -147,11 +155,12 @@ optimizeBtn.addEventListener("click", async () => {
   showError("");
   const prompt = promptInput.value.trim();
   if (prompt.length < 10) {
-    showError("Enter at least 10 characters.");
+    showError("Enter at least 10 characters so Sift has enough context to audit.");
     return;
   }
 
   optimizeBtn.disabled = true;
+  optimizeBtn.textContent = "Compressing...";
 
   const payload = {
     prompt,
@@ -170,17 +179,18 @@ optimizeBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) {
-      showError(data.detail || "Optimization failed.");
+      showError(data.detail || "Could not compress this prompt.");
       return;
     }
 
     emptyState.hidden = true;
     resultPanel.hidden = false;
-    document.getElementById("out-tokens").textContent = `${data.original_tokens} → ${data.optimized_tokens} tok`;
-    document.getElementById("out-reduction").textContent = `-${data.reduction_pct}%`;
-    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints`;
-    document.getElementById("out-prompt").textContent = data.optimized_prompt;
-    document.getElementById("out-tokenizer").textContent = data.tokenizer;
+
+    document.getElementById("out-reduction").textContent = `${data.reduction_pct}% fewer tokens`;
+    document.getElementById("out-impact-line").textContent =
+      `Saves about $${data.monthly_usd_saved}/month, ${data.monthly_wh_saved} Wh of GPU power, and ${data.monthly_co2_saved_g} g CO₂.`;
+    document.getElementById("out-orig-tok").textContent = `${data.original_tokens} tok`;
+    document.getElementById("out-opt-tok").textContent = `${data.optimized_tokens} tok`;
 
     const ratio = data.original_tokens
       ? Math.max(6, Math.round((data.optimized_tokens / data.original_tokens) * 100))
@@ -188,11 +198,13 @@ optimizeBtn.addEventListener("click", async () => {
     document.getElementById("bar-fill").style.width = `${ratio}%`;
 
     document.getElementById("out-model").textContent = data.recommended_model;
-    document.getElementById("out-caps").textContent = data.model_advice.capabilities.map((c) => `[${c}]`).join(" ");
     document.getElementById("out-rationale").textContent = data.model_advice.rationale;
-    document.getElementById("out-impact").textContent =
-      `-$${data.monthly_usd_saved}/mo · -${data.monthly_wh_saved} Wh · -${data.monthly_co2_saved_g} g CO₂`;
-    document.getElementById("out-notes").textContent = data.notes;
+    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% kept`;
+    document.getElementById("out-caps").textContent =
+      `Detected task: ${data.model_advice.task_type.toLowerCase()}.`;
+
+    document.getElementById("out-prompt").textContent = data.optimized_prompt;
+    document.getElementById("out-notes").textContent = `${data.notes} Counted with ${data.tokenizer}.`;
     renderDiff(data.diff);
 
     await loadHistory();
@@ -200,6 +212,7 @@ optimizeBtn.addEventListener("click", async () => {
     showError(`Network error: ${err.message}`);
   } finally {
     optimizeBtn.disabled = false;
+    optimizeBtn.textContent = "Compress prompt";
   }
 });
 
@@ -233,7 +246,7 @@ scanRepoBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) {
-      repoError.textContent = data.detail || "Scan failed.";
+      repoError.textContent = data.detail || "Repository scan failed.";
       repoError.hidden = false;
       return;
     }
@@ -242,9 +255,9 @@ scanRepoBtn.addEventListener("click", async () => {
     const summary = document.createElement("div");
     summary.className = "repo-summary";
     summary.textContent =
-      `${data.repo} · ${data.files_scanned} files · ${data.prompts_found} prompts · ` +
-      `-${data.totals.tokens_saved} tok (-${data.totals.reduction_pct}%) · ` +
-      `$${data.totals.monthly_usd_saved}/mo · ${data.totals.monthly_co2_saved_g} g CO₂`;
+      `${data.repo}: scanned ${data.files_scanned} files, found ${data.prompts_found} prompts. ` +
+      `Estimated savings: ${data.totals.tokens_saved} tokens (${data.totals.reduction_pct}%), ` +
+      `$${data.totals.monthly_usd_saved}/mo, and ${data.totals.monthly_co2_saved_g} g CO₂.`;
     repoResults.appendChild(summary);
 
     data.findings.forEach((f) => {
@@ -255,18 +268,19 @@ scanRepoBtn.addEventListener("click", async () => {
       head.className = "repo-finding-head";
 
       const title = document.createElement("span");
-      title.textContent = `${f.file} :: ${f.symbol}`;
+      title.className = "repo-finding-title";
+      title.textContent = `${f.file} — ${f.symbol}`;
 
       const badge = document.createElement("span");
-      badge.className = "delta-green";
-      badge.textContent = `-${f.reduction_pct}% → ${f.recommended_model}`;
+      badge.className = "repo-finding-delta";
+      badge.textContent = `${f.reduction_pct}% smaller (${f.recommended_model})`;
 
       head.appendChild(title);
       head.appendChild(badge);
 
       const meta = document.createElement("p");
-      meta.className = "route-note";
-      meta.textContent = `${f.capabilities.map((c) => `[${c}]`).join(" ")} — ${f.rationale}`;
+      meta.className = "fact-sub";
+      meta.textContent = `${f.task_type}. ${f.rationale}`;
 
       card.appendChild(head);
       card.appendChild(meta);
@@ -279,7 +293,7 @@ scanRepoBtn.addEventListener("click", async () => {
     repoError.hidden = false;
   } finally {
     scanRepoBtn.disabled = false;
-    scanRepoBtn.textContent = "Scan";
+    scanRepoBtn.textContent = "Scan repository";
   }
 });
 
