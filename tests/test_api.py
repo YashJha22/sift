@@ -91,3 +91,14 @@ def test_whitespace_only_prompt_rejected():
     _rate_buckets.clear()
     resp = client.post("/api/optimize", json={"prompt": "            "})
     assert resp.status_code == 422
+
+
+def test_custom_404_page():
+    html_resp = client.get("/does-not-exist")
+    assert html_resp.status_code == 404
+    assert "text/html" in html_resp.headers["content-type"]
+    assert "sifted out" in html_resp.text
+
+    api_resp = client.get("/api/does-not-exist")
+    assert api_resp.status_code == 404
+    assert "application/json" in api_resp.headers["content-type"]
