@@ -3,132 +3,157 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sift</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <title>Sift — Prompt and compute audit</title>
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <span class="logo">sift</span>
-      <nav class="nav" role="tablist">
-        <button class="nav-btn active" data-tab="optimizer" type="button">Workbench</button>
-        <button class="nav-btn" data-tab="scanner" type="button">Repo Scanner</button>
-        <button class="nav-btn" data-tab="history" type="button">Log <span id="tab-count" class="count">0</span></button>
-      </nav>
-    </div>
-
-    <div class="topbar-right">
-      <div class="status-strip" aria-label="Cumulative savings">
-        <span id="stat-runs">0 runs</span>
-        <span class="sep">·</span>
-        <span id="stat-usd" class="val-green">$0.00/mo</span>
-        <span class="sep">·</span>
-        <span id="stat-wh">0 Wh</span>
-        <span class="sep">·</span>
-        <span id="stat-co2">0 g CO₂</span>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="/" class="wordmark">Sift</a>
+        <nav class="main-nav" role="tablist">
+          <button class="nav-item active" data-tab="optimizer" type="button">Optimizer</button>
+          <button class="nav-item" data-tab="scanner" type="button">GitHub scanner</button>
+          <button class="nav-item" data-tab="history" type="button">History (<span id="tab-count">0</span>)</button>
+        </nav>
       </div>
-      <a href="/api/export" class="export-link">Export CSV</a>
+      <div class="header-right">
+        <span id="header-total" class="header-stat">No audits yet</span>
+        <a href="/api/export" class="export-btn">Export CSV</a>
+      </div>
     </div>
   </header>
 
-  <main class="main">
+  <main class="page">
     <section id="view-optimizer" class="view">
-      <div class="split">
-        <div class="col col-left">
-          <div class="col-bar">
-            <span class="col-label">SOURCE PROMPT</span>
-            <div class="col-actions">
-              <span id="live-chars" class="mono-dim">0 words</span>
-              <button id="sample-btn" type="button" class="text-btn">Insert sample</button>
-            </div>
+      <div class="workspace">
+        <div class="editor-col">
+          <div class="col-header">
+            <h1>Original prompt</h1>
+            <button id="sample-btn" type="button" class="subtle-action">Try a sample prompt</button>
           </div>
 
-          <textarea id="prompt-input" spellcheck="false" placeholder="Paste a system or user prompt..."></textarea>
+          <textarea id="prompt-input" spellcheck="false" placeholder="Paste the system or user prompt you send to an LLM..."></textarea>
 
-          <div class="col-footer">
-            <div class="inline-controls">
-              <select id="model-select" aria-label="Current model">
-                <option value="gpt-4o">gpt-4o ($2.50/1M)</option>
-                <option value="claude-3.5-sonnet">claude-3.5-sonnet ($3.00/1M)</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro ($1.25/1M)</option>
-                <option value="gpt-4o-mini">gpt-4o-mini ($0.15/1M)</option>
-                <option value="custom">custom</option>
+          <div class="editor-meta">
+            <span id="live-chars">0 words</span>
+            <span>Press ⌘↵ to run</span>
+          </div>
+
+          <div class="params-row">
+            <label class="param">
+              <span>Current model</span>
+              <select id="model-select">
+                <option value="gpt-4o">GPT-4o ($2.50 / 1M)</option>
+                <option value="claude-3.5-sonnet">Claude 3.5 Sonnet ($3.00 / 1M)</option>
+                <option value="gemini-2.5-pro">Gemini 2.5 Pro ($1.25 / 1M)</option>
+                <option value="gpt-4o-mini">GPT-4o mini ($0.15 / 1M)</option>
+                <option value="custom">Custom rate</option>
               </select>
-              <input id="calls-input" type="number" value="50000" min="1" aria-label="Monthly calls" title="Monthly API calls" />
-              <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" aria-label="Custom $/1M" hidden />
-            </div>
-            <button id="optimize-btn" type="button" class="run-btn">Sift <kbd>⌘↵</kbd></button>
+            </label>
+
+            <label class="param">
+              <span>Monthly calls</span>
+              <input id="calls-input" type="number" value="50000" min="1" />
+            </label>
+
+            <label class="param" id="custom-price-wrap" hidden>
+              <span>Cost per 1M ($)</span>
+              <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" />
+            </label>
           </div>
-          <p id="error-msg" class="error-line" hidden></p>
+
+          <div class="submit-row">
+            <button id="optimize-btn" type="button" class="primary-btn">Compress prompt</button>
+            <p id="error-msg" class="error-text" hidden></p>
+          </div>
         </div>
 
-        <div class="col col-right">
-          <div id="empty-state" class="empty">
-            <p class="empty-title">No prompt analyzed yet.</p>
-            <p class="empty-sub">Paste a prompt or click <strong>Insert sample</strong>, then press <code>⌘↵</code>.</p>
+        <div class="output-col">
+          <div id="empty-state" class="empty-prompt">
+            <h2>Trim waste before it hits your API bill</h2>
+            <p>Sift removes verbose phrasing while checking that your JSON keys, limits, and rules survive, then estimates monthly cost and energy savings.</p>
+            <button id="empty-sample-btn" type="button" class="secondary-btn">Load a support-triage prompt</button>
           </div>
 
-          <div id="result-panel" class="result-wrap" hidden>
-            <div class="col-bar">
-              <div class="delta-row">
-                <span id="out-tokens" class="mono-strong"></span>
-                <span id="out-reduction" class="delta-green"></span>
-                <span class="sep">·</span>
-                <span id="out-preservation" class="mono-dim"></span>
+          <div id="result-panel" hidden>
+            <div class="hero-metric">
+              <div class="hero-number" id="out-reduction"></div>
+              <p class="hero-caption" id="out-impact-line"></p>
+            </div>
+
+            <div class="comparison-bars">
+              <div class="bar-row">
+                <span class="bar-name">Original</span>
+                <div class="bar-bg"><div class="bar-orig"></div></div>
+                <span class="bar-val" id="out-orig-tok"></span>
               </div>
-              <div class="col-actions">
-                <button class="subtab active" data-subtab="clean" type="button">Compressed</button>
-                <button class="subtab" data-subtab="diff" type="button">Diff</button>
-                <button id="copy-btn" type="button" class="text-btn">Copy</button>
+              <div class="bar-row">
+                <span class="bar-name">Compressed</span>
+                <div class="bar-bg"><div id="bar-fill" class="bar-opt"></div></div>
+                <span class="bar-val" id="out-opt-tok"></span>
               </div>
             </div>
 
-            <div class="meter-track"><div id="bar-fill" class="meter-fill"></div></div>
-
-            <div class="route-strip">
-              <div class="route-top">
-                <span class="route-key">ROUTE</span>
-                <strong id="out-model" class="mono-strong"></strong>
-                <span id="out-caps" class="caps-inline"></span>
+            <div class="facts-grid">
+              <div class="fact">
+                <span class="fact-label">Recommended model</span>
+                <strong id="out-model"></strong>
+                <p id="out-rationale" class="fact-sub"></p>
               </div>
-              <p id="out-rationale" class="route-note"></p>
+              <div class="fact">
+                <span class="fact-label">Constraints preserved</span>
+                <strong id="out-preservation"></strong>
+                <p id="out-caps" class="fact-sub"></p>
+              </div>
             </div>
 
-            <pre id="out-prompt" class="output-code"></pre>
-            <div id="out-diff" class="output-diff" hidden></div>
-
-            <div class="col-footer result-footer">
-              <span id="out-impact" class="val-green mono-sm"></span>
-              <span id="out-tokenizer" class="mono-dim"></span>
+            <div class="output-toolbar">
+              <div class="seg-control">
+                <button class="subtab active" data-subtab="clean" type="button">Compressed text</button>
+                <button class="subtab" data-subtab="diff" type="button">What was cut</button>
+              </div>
+              <button id="copy-btn" type="button" class="secondary-btn small-btn">Copy prompt</button>
             </div>
-            <p id="out-notes" class="footnote"></p>
+
+            <pre id="out-prompt" class="prompt-result"></pre>
+            <div id="out-diff" class="prompt-diff" hidden></div>
+
+            <p id="out-notes" class="method-note"></p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="view-scanner" class="view view-padded" hidden>
-      <div class="section-head">
-        <h2>GitHub Repo Scanner</h2>
-        <button id="sample-repo-btn" type="button" class="text-btn">Use YashJha22/sift</button>
+    <section id="view-scanner" class="view narrow-view" hidden>
+      <div class="col-header">
+        <div>
+          <h1>Scan a public GitHub repository</h1>
+          <p class="lead">Finds hardcoded LLM prompts in Python, TypeScript, and JavaScript files and estimates repo-wide token and energy waste.</p>
+        </div>
+        <button id="sample-repo-btn" type="button" class="subtle-action">Try YashJha22/sift</button>
       </div>
-      <div class="scan-row">
+
+      <div class="repo-form">
         <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
-        <button id="scan-repo-btn" type="button" class="run-btn">Scan</button>
+        <button id="scan-repo-btn" type="button" class="primary-btn">Scan repository</button>
       </div>
-      <p id="repo-error" class="error-line" hidden></p>
+      <p id="repo-error" class="error-text" hidden></p>
       <div id="repo-results" class="repo-results" hidden></div>
     </section>
 
-    <section id="view-history" class="view view-padded" hidden>
-      <div class="section-head">
-        <h2>Audit Log</h2>
-        <a href="/api/export" class="text-btn">Download CSV</a>
+    <section id="view-history" class="view narrow-view" hidden>
+      <div class="col-header">
+        <div>
+          <h1>Audit history</h1>
+          <p class="lead">Saved locally in SQLite. Export anytime as CSV.</p>
+        </div>
+        <a href="/api/export" class="secondary-btn small-btn">Export CSV</a>
       </div>
-      <div id="history-list" class="history-list"></div>
+      <div id="history-list" class="history-table"></div>
     </section>
   </main>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>
