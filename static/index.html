@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sift — Prompt &amp; Compute Waste Optimizer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div>
+        <h1>Sift</h1>
+        <p class="subtitle">Cut redundant LLM tokens, API spend, and inference energy without dropping prompt constraints.</p>
+      </div>
+      <div class="topbar-actions">
+        <a href="/api/export" class="btn btn-secondary">Export CSV</a>
+      </div>
+    </header>
+
+    <section class="metrics-bar" aria-label="Cumulative savings">
+      <div class="metric-cell">
+        <span class="metric-label">Runs</span>
+        <strong id="stat-runs">0</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-label">Est. Monthly Spend Saved</span>
+        <strong id="stat-usd">$0.00</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-label">Monthly Energy Saved</span>
+        <strong id="stat-wh">0 Wh</strong>
+      </div>
+      <div class="metric-cell">
+        <span class="metric-label">Monthly CO₂ Avoided</span>
+        <strong id="stat-co2">0 g</strong>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <label for="prompt-input">Input prompt</label>
+        <button id="sample-btn" type="button" class="link-btn">Insert sample prompt</button>
+      </div>
+      <textarea id="prompt-input" rows="7" placeholder="Paste a system or user prompt..."></textarea>
+
+      <div class="controls">
+        <div class="field">
+          <label for="model-select">Current model</label>
+          <select id="model-select">
+            <option value="gpt-4o">GPT-4o ($2.50 / 1M)</option>
+            <option value="claude-3.5-sonnet">Claude 3.5 Sonnet ($3.00 / 1M)</option>
+            <option value="gemini-2.5-pro">Gemini 2.5 Pro ($1.25 / 1M)</option>
+            <option value="gpt-4o-mini">GPT-4o mini ($0.15 / 1M)</option>
+            <option value="custom">Custom price</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="calls-input">Monthly calls</label>
+          <input id="calls-input" type="number" value="50000" min="1" />
+        </div>
+        <div class="field" id="custom-price-wrap" hidden>
+          <label for="cost-input">$ / 1M tokens</label>
+          <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" />
+        </div>
+        <div class="field field-submit">
+          <button id="optimize-btn" type="button" class="btn btn-primary">Sift prompt</button>
+        </div>
+      </div>
+      <p id="error-msg" class="error-msg" hidden></p>
+    </section>
+
+    <section id="result-panel" class="panel" hidden>
+      <div class="panel-header">
+        <div class="result-meta">
+          <strong>Optimized output</strong>
+          <span id="out-reduction" class="tag"></span>
+          <span id="out-preservation" class="tag tag-neutral"></span>
+        </div>
+        <button id="copy-btn" type="button" class="btn btn-secondary btn-sm">Copy</button>
+      </div>
+
+      <pre id="out-prompt" class="code-box"></pre>
+
+      <div class="summary-grid">
+        <div>
+          <span class="metric-label">Tokens (<span id="out-tokenizer"></span>)</span>
+          <strong id="out-tokens"></strong>
+        </div>
+        <div>
+          <span class="metric-label">Suggested model tier</span>
+          <strong id="out-model"></strong>
+        </div>
+        <div>
+          <span class="metric-label">Monthly impact</span>
+          <strong id="out-impact"></strong>
+        </div>
+      </div>
+
+      <div class="advice-box">
+        <span class="metric-label">Task capability routing</span>
+        <strong id="out-task-type"></strong>
+        <p id="out-rationale" class="notes"></p>
+      </div>
+
+      <div class="diff-block">
+        <span class="metric-label">Word diff</span>
+        <div id="out-diff" class="diff-view"></div>
+      </div>
+
+      <p id="out-notes" class="notes"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <label for="repo-input">Scan a public GitHub repository</label>
+        <button id="sample-repo-btn" type="button" class="link-btn">Try YashJha22/sift</button>
+      </div>
+      <div class="controls controls-tight">
+        <div class="field field-wide">
+          <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
+        </div>
+        <div class="field field-submit">
+          <button id="scan-repo-btn" type="button" class="btn btn-primary">Scan repo</button>
+        </div>
+      </div>
+      <p id="repo-error" class="error-msg" hidden></p>
+      <div id="repo-results" class="repo-results" hidden></div>
+    </section>
+
+    <section class="history-section">
+      <div class="panel-header">
+        <h2>Audit history</h2>
+        <span class="muted">Stored locally in SQLite</span>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
