@@ -158,3 +158,87 @@ optimizeBtn.addEventListener("click", async () => {
   } finally {
     optimizeBtn.disabled = false;
     optimizeBtn.textContent = "Sift prompt";
+  }
+});
+
+scanRepoBtn.addEventListener("click", async () => {
+  repoError.hidden = true;
+  repoResults.hidden = true;
+  const repoUrl = repoInput.value.trim();
+  if (!repoUrl) {
+    repoError.textContent = "Enter a public GitHub repository URL.";
+    repoError.hidden = false;
+    return;
+  }
+
+  scanRepoBtn.disabled = true;
+  scanRepoBtn.textContent = "Scanning...";
+
+  const payload = {
+    repo_url: repoUrl,
+    monthly_calls: Number(callsInput.value || 50000),
+    model_preset: modelSelect.value,
+  };
+  if (modelSelect.value === "custom") {
+    payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
+  }
+
+  try {
+    const res = await fetch("/api/scan-repo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      repoError.textContent = data.detail || "Scan failed.";
+      repoError.hidden = false;
+      return;
+    }
+
+    repoResults.innerHTML = "";
+    const summary = document.createElement("div");
+    summary.className = "repo-summary";
+    summary.textContent =
+      `${data.repo}: scanned ${data.files_scanned} file(s), found ${data.prompts_found} prompt(s) · ` +
+      `-${data.totals.tokens_saved} tok (-${data.totals.reduction_pct}%) · ` +
+      `$${data.totals.monthly_usd_saved}/mo · ${data.totals.monthly_co2_saved_g} g CO₂`;
+    repoResults.appendChild(summary);
+
+    data.findings.forEach((f) => {
+      const card = document.createElement("div");
+      card.className = "repo-finding";
+
+      const head = document.createElement("div");
+      head.className = "repo-finding-head";
+
+      const title = document.createElement("strong");
+      title.textContent = `${f.file} · ${f.symbol}`;
+
+      const badge = document.createElement("span");
+      badge.className = "tag";
+      badge.textContent = `-${f.reduction_pct}% · ${f.recommended_model}`;
+
+      head.appendChild(title);
+      head.appendChild(badge);
+
+      const meta = document.createElement("p");
+      meta.className = "notes";
+      meta.textContent = `${f.task_type} (${f.capabilities.join(", ")}) — ${f.rationale}`;
+
+      card.appendChild(head);
+      card.appendChild(meta);
+      repoResults.appendChild(card);
+    });
+
+    repoResults.hidden = false;
+  } catch (err) {
+    repoError.textContent = `Network error: ${err.message}`;
+    repoError.hidden = false;
+  } finally {
+    scanRepoBtn.disabled = false;
+    scanRepoBtn.textContent = "Scan repo";
+  }
+});
+
+loadHistory();
