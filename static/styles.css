@@ -413,6 +413,11 @@ input[type="range"] {
   cursor: pointer;
 }
 
+input[type="range"]:focus-visible {
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+
 .rows {
   margin: 8px 0 0;
 }
@@ -642,7 +647,28 @@ input[type="range"] {
 @media (max-width: 900px) {
   .masthead-inner {
     flex-wrap: wrap;
-    gap: 10px 24px;
+    padding: 14px 20px 10px;
+    gap: 6px 20px;
+  }
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 20px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .nav-item {
+    white-space: nowrap;
+    font-size: 16px;
+  }
+  .export-link {
+    margin-left: auto;
+  }
+  .page {
+    padding: 30px 20px 72px;
+  }
+  .sheet {
+    padding: 20px;
   }
   .proof-grid {
     grid-template-columns: 1fr;
