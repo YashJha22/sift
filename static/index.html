@@ -5,31 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sift — The tokens worth your compute</title>
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=14" />
+  <link rel="stylesheet" href="/static/styles.css?v=15" />
 </head>
 <body>
   <section class="hero-stage">
-    <header class="masthead">
-      <div class="masthead-inner">
-        <a href="/" class="wordmark">
-          <svg class="brand-logo" width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect x="2" y="4" width="24" height="3.2" rx="1.6" fill="#122620" />
-            <rect x="5.5" y="10.4" width="17" height="3.2" rx="1.6" fill="#122620" opacity="0.78" />
-            <rect x="9.5" y="16.8" width="9" height="3.2" rx="1.6" fill="#1b654d" />
-            <circle cx="14" cy="24" r="2.1" fill="#a63429" />
-          </svg>
-          <span>sift</span>
-        </a>
-        <nav class="nav" role="tablist">
-          <button class="nav-item active" data-tab="optimizer" type="button">Audit prompt</button>
-          <button class="nav-item" data-tab="scanner" type="button">Scan repo</button>
-          <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
-          <a href="/api/export" class="nav-cta">Export CSV</a>
-        </nav>
-      </div>
-    </header>
-
     <div class="hero-center">
+      <a href="/" class="wordmark hero-brand">
+        <svg class="brand-logo" width="32" height="32" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="4" width="24" height="3.2" rx="1.6" fill="#122620" />
+          <rect x="5.5" y="10.4" width="17" height="3.2" rx="1.6" fill="#122620" opacity="0.78" />
+          <rect x="9.5" y="16.8" width="9" height="3.2" rx="1.6" fill="#1b654d" />
+          <circle cx="14" cy="24" r="2.1" fill="#a63429" />
+        </svg>
+        <span>sift</span>
+      </a>
       <p class="hero-kicker">OPEN PROMPT &amp; COMPUTE AUDITOR</p>
       <h1 class="hero-title">
         The tokens worth<br /><em>your compute.</em>
@@ -60,6 +49,15 @@
   </section>
 
   <main id="workspace-anchor" class="page">
+    <div class="workspace-bar">
+      <nav class="mode-toggle" role="tablist" aria-label="Workspace mode">
+        <button class="nav-item active" data-tab="optimizer" type="button">Audit prompt</button>
+        <button class="nav-item" data-tab="scanner" type="button">Scan repo</button>
+        <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
+      </nav>
+      <a href="/api/export" class="secondary-btn">Export CSV</a>
+    </div>
+
     <section id="view-optimizer" class="view">
       <div class="sheet input-sheet">
         <div class="sheet-top">
