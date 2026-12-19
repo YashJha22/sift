@@ -3,183 +3,132 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sift — LLM Compute &amp; Prompt Waste Auditor</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2" />
+  <title>Sift</title>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body>
-  <header class="navbar">
-    <div class="nav-inner">
-      <div class="brand">
-        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2" y="3" width="20" height="4" rx="1.5" fill="currentColor" />
-          <rect x="5" y="10" width="14" height="4" rx="1.5" fill="currentColor" opacity="0.7" />
-          <rect x="8" y="17" width="8" height="4" rx="1.5" fill="#059669" />
-        </svg>
-        <span class="brand-name">Sift</span>
-        <span class="brand-sep">/</span>
-        <span class="brand-sub">LLM Compute Waste Auditor</span>
-      </div>
-
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="optimizer" type="button">Prompt Workbench</button>
-        <button class="tab" data-tab="scanner" type="button">GitHub Repo Scanner</button>
-        <button class="tab" data-tab="history" type="button">Audit Log <span id="tab-count" class="tab-badge">0</span></button>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo">sift</span>
+      <nav class="nav" role="tablist">
+        <button class="nav-btn active" data-tab="optimizer" type="button">Workbench</button>
+        <button class="nav-btn" data-tab="scanner" type="button">Repo Scanner</button>
+        <button class="nav-btn" data-tab="history" type="button">Log <span id="tab-count" class="count">0</span></button>
       </nav>
+    </div>
 
-      <a href="/api/export" class="btn btn-outline btn-sm">Export CSV</a>
+    <div class="topbar-right">
+      <div class="status-strip" aria-label="Cumulative savings">
+        <span id="stat-runs">0 runs</span>
+        <span class="sep">·</span>
+        <span id="stat-usd" class="val-green">$0.00/mo</span>
+        <span class="sep">·</span>
+        <span id="stat-wh">0 Wh</span>
+        <span class="sep">·</span>
+        <span id="stat-co2">0 g CO₂</span>
+      </div>
+      <a href="/api/export" class="export-link">Export CSV</a>
     </div>
   </header>
 
-  <main class="shell">
-    <section class="kpi-strip" aria-label="Cumulative impact">
-      <div class="kpi-card">
-        <span class="kpi-label">Audited Prompts</span>
-        <strong id="stat-runs" class="kpi-value">0</strong>
-        <span class="kpi-meta">Persisted in SQLite</span>
-      </div>
-      <div class="kpi-card kpi-green">
-        <span class="kpi-label">Est. Monthly Spend Saved</span>
-        <strong id="stat-usd" class="kpi-value">$0.00</strong>
-        <span class="kpi-meta">Based on call volume</span>
-      </div>
-      <div class="kpi-card kpi-indigo">
-        <span class="kpi-label">Monthly GPU Energy Saved</span>
-        <strong id="stat-wh" class="kpi-value">0 Wh</strong>
-        <span class="kpi-meta">0.35 Wh / 1k tokens</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Monthly CO₂ Avoided</span>
-        <strong id="stat-co2" class="kpi-value">0 g</strong>
-        <span class="kpi-meta">400 g CO₂e / kWh grid avg</span>
-      </div>
-    </section>
-
+  <main class="main">
     <section id="view-optimizer" class="view">
-      <div class="workbench">
-        <div class="pane">
-          <div class="pane-head">
-            <div>
-              <h2>Source Prompt</h2>
-              <p class="pane-sub">Paste any production system or user prompt.</p>
+      <div class="split">
+        <div class="col col-left">
+          <div class="col-bar">
+            <span class="col-label">SOURCE PROMPT</span>
+            <div class="col-actions">
+              <span id="live-chars" class="mono-dim">0 words</span>
+              <button id="sample-btn" type="button" class="text-btn">Insert sample</button>
             </div>
-            <button id="sample-btn" type="button" class="btn btn-ghost btn-sm">Load sample</button>
           </div>
 
-          <textarea id="prompt-input" rows="10" placeholder="Paste your bloated LLM prompt here..."></textarea>
-          <div class="editor-foot">
-            <span id="live-chars" class="muted">0 chars · 0 words</span>
-          </div>
+          <textarea id="prompt-input" spellcheck="false" placeholder="Paste a system or user prompt..."></textarea>
 
-          <div class="config-grid">
-            <div class="field">
-              <label for="model-select">Current Model</label>
-              <select id="model-select">
-                <option value="gpt-4o">GPT-4o ($2.50 / 1M)</option>
-                <option value="claude-3.5-sonnet">Claude 3.5 Sonnet ($3.00 / 1M)</option>
-                <option value="gemini-2.5-pro">Gemini 2.5 Pro ($1.25 / 1M)</option>
-                <option value="gpt-4o-mini">GPT-4o mini ($0.15 / 1M)</option>
-                <option value="custom">Custom rate</option>
+          <div class="col-footer">
+            <div class="inline-controls">
+              <select id="model-select" aria-label="Current model">
+                <option value="gpt-4o">gpt-4o ($2.50/1M)</option>
+                <option value="claude-3.5-sonnet">claude-3.5-sonnet ($3.00/1M)</option>
+                <option value="gemini-2.5-pro">gemini-2.5-pro ($1.25/1M)</option>
+                <option value="gpt-4o-mini">gpt-4o-mini ($0.15/1M)</option>
+                <option value="custom">custom</option>
               </select>
+              <input id="calls-input" type="number" value="50000" min="1" aria-label="Monthly calls" title="Monthly API calls" />
+              <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" aria-label="Custom $/1M" hidden />
             </div>
-            <div class="field">
-              <label for="calls-input">Monthly Calls</label>
-              <input id="calls-input" type="number" value="50000" min="1" />
-            </div>
-            <div class="field" id="custom-price-wrap" hidden>
-              <label for="cost-input">$/1M Tokens</label>
-              <input id="cost-input" type="number" value="5.00" step="0.1" min="0.05" />
-            </div>
+            <button id="optimize-btn" type="button" class="run-btn">Sift <kbd>⌘↵</kbd></button>
           </div>
-
-          <button id="optimize-btn" type="button" class="btn btn-primary btn-full">Analyze &amp; Sift Prompt</button>
-          <p id="error-msg" class="error-msg" hidden></p>
+          <p id="error-msg" class="error-line" hidden></p>
         </div>
 
-        <div class="pane pane-result">
-          <div id="empty-state" class="empty-state">
-            <div class="empty-icon">→</div>
-            <h3>Ready to audit</h3>
-            <p>Click <strong>Load sample</strong> or paste your own prompt to inspect token waste, constraint preservation, and right-sized model routing.</p>
+        <div class="col col-right">
+          <div id="empty-state" class="empty">
+            <p class="empty-title">No prompt analyzed yet.</p>
+            <p class="empty-sub">Paste a prompt or click <strong>Insert sample</strong>, then press <code>⌘↵</code>.</p>
           </div>
 
-          <div id="result-panel" hidden>
-            <div class="pane-head">
-              <div class="badge-row">
-                <span id="out-reduction" class="pill pill-green"></span>
-                <span id="out-preservation" class="pill pill-neutral"></span>
+          <div id="result-panel" class="result-wrap" hidden>
+            <div class="col-bar">
+              <div class="delta-row">
+                <span id="out-tokens" class="mono-strong"></span>
+                <span id="out-reduction" class="delta-green"></span>
+                <span class="sep">·</span>
+                <span id="out-preservation" class="mono-dim"></span>
               </div>
-              <button id="copy-btn" type="button" class="btn btn-outline btn-sm">Copy prompt</button>
-            </div>
-
-            <div class="bar-card">
-              <div class="bar-labels">
-                <span>Token footprint (<span id="out-tokenizer"></span>)</span>
-                <strong id="out-tokens"></strong>
-              </div>
-              <div class="bar-track">
-                <div id="bar-fill" class="bar-fill"></div>
+              <div class="col-actions">
+                <button class="subtab active" data-subtab="clean" type="button">Compressed</button>
+                <button class="subtab" data-subtab="diff" type="button">Diff</button>
+                <button id="copy-btn" type="button" class="text-btn">Copy</button>
               </div>
             </div>
 
-            <div class="routing-card">
-              <div class="routing-head">
-                <span class="routing-label">Recommended Model Tier</span>
-                <strong id="out-model" class="routing-model"></strong>
+            <div class="meter-track"><div id="bar-fill" class="meter-fill"></div></div>
+
+            <div class="route-strip">
+              <div class="route-top">
+                <span class="route-key">ROUTE</span>
+                <strong id="out-model" class="mono-strong"></strong>
+                <span id="out-caps" class="caps-inline"></span>
               </div>
-              <div id="out-caps" class="chip-row"></div>
-              <p id="out-rationale" class="routing-text"></p>
+              <p id="out-rationale" class="route-note"></p>
             </div>
 
-            <div class="subtabs">
-              <button class="subtab active" data-subtab="clean" type="button">Compressed Prompt</button>
-              <button class="subtab" data-subtab="diff" type="button">Word Diff</button>
-            </div>
+            <pre id="out-prompt" class="output-code"></pre>
+            <div id="out-diff" class="output-diff" hidden></div>
 
-            <pre id="out-prompt" class="code-box"></pre>
-            <div id="out-diff" class="diff-view" hidden></div>
-
-            <div class="impact-foot">
-              <strong id="out-impact"></strong>
-              <span id="out-notes" class="muted"></span>
+            <div class="col-footer result-footer">
+              <span id="out-impact" class="val-green mono-sm"></span>
+              <span id="out-tokenizer" class="mono-dim"></span>
             </div>
+            <p id="out-notes" class="footnote"></p>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="view-scanner" class="view" hidden>
-      <div class="pane">
-        <div class="pane-head">
-          <div>
-            <h2>GitHub Repository Prompt Scanner</h2>
-            <p class="pane-sub">Scan any public GitHub repo for hardcoded LLM prompts and compute repo-wide token, spend, and CO₂ waste.</p>
-          </div>
-          <button id="sample-repo-btn" type="button" class="btn btn-ghost btn-sm">Use YashJha22/sift</button>
-        </div>
-
-        <div class="scan-bar">
-          <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
-          <button id="scan-repo-btn" type="button" class="btn btn-primary">Scan repository</button>
-        </div>
-        <p id="repo-error" class="error-msg" hidden></p>
-        <div id="repo-results" class="repo-results" hidden></div>
+    <section id="view-scanner" class="view view-padded" hidden>
+      <div class="section-head">
+        <h2>GitHub Repo Scanner</h2>
+        <button id="sample-repo-btn" type="button" class="text-btn">Use YashJha22/sift</button>
       </div>
+      <div class="scan-row">
+        <input id="repo-input" type="url" placeholder="https://github.com/owner/repo" />
+        <button id="scan-repo-btn" type="button" class="run-btn">Scan</button>
+      </div>
+      <p id="repo-error" class="error-line" hidden></p>
+      <div id="repo-results" class="repo-results" hidden></div>
     </section>
 
-    <section id="view-history" class="view" hidden>
-      <div class="pane">
-        <div class="pane-head">
-          <div>
-            <h2>Audit Log</h2>
-            <p class="pane-sub">Every optimization run saved in SQLite and exportable to CSV.</p>
-          </div>
-          <a href="/api/export" class="btn btn-outline btn-sm">Download CSV</a>
-        </div>
-        <div id="history-list" class="history-list"></div>
+    <section id="view-history" class="view view-padded" hidden>
+      <div class="section-head">
+        <h2>Audit Log</h2>
+        <a href="/api/export" class="text-btn">Download CSV</a>
       </div>
+      <div id="history-list" class="history-list"></div>
     </section>
   </main>
 
-  <script src="/static/app.js?v=2"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>
