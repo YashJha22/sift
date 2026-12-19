@@ -168,3 +168,85 @@ def extract_constraints(prompt: str) -> list[str]:
     for kw in _CONSTRAINT_KEYWORDS:
         if re.search(rf"\b{kw}\b", lower):
             add(kw.upper() if kw in ("json", "xml", "csv", "yaml") else kw)
+
+    return found[:20]
+
+
+def verify_constraints(original: str, optimized: str) -> dict:
+    constraints = extract_constraints(original)
+    if not constraints:
+        return {"score_pct": 100.0, "preserved": [], "missing": []}
+
+    opt_lower = optimized.lower()
+    preserved = [c for c in constraints if c.lower() in opt_lower]
+    missing = [c for c in constraints if c.lower() not in opt_lower]
+    score = round((len(preserved) / len(constraints)) * 100.0, 1)
+    return {"score_pct": score, "preserved": preserved, "missing": missing}
+
+
+def build_word_diff(original: str, optimized: str) -> list[dict[str, str]]:
+    a = original.split()
+    b = optimized.split()
+    matcher = difflib.SequenceMatcher(None, a, b)
+    out: list[dict[str, str]] = []
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            out.append({"kind": "equal", "text": " ".join(a[i1:i2])})
+        elif tag == "delete":
+            out.append({"kind": "delete", "text": " ".join(a[i1:i2])})
+        elif tag == "insert":
+            out.append({"kind": "insert", "text": " ".join(b[j1:j2])})
+        elif tag == "replace":
+            out.append({"kind": "delete", "text": " ".join(a[i1:i2])})
+            out.append({"kind": "insert", "text": " ".join(b[j1:j2])})
+    return out
+
+
+def rule_based_compress(prompt: str) -> tuple[str, str, str]:
+    out = prompt
+    removed = 0
+    for pattern, repl in _FILLERS:
+        out, n = re.subn(pattern, repl, out, flags=re.IGNORECASE)
+        removed += n
+
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in out.splitlines()]
+    out = "\n".join(ln for ln in lines if ln)
+    out = re.sub(r"\s+([.,;:])", r"\1", out).strip()
+    if out and out[0].islower():
+        out = out[0].upper() + out[1:]
+
+    advice = classify_task_and_model(prompt)
+    note = f"Stripped {removed} verbose filler phrase(s) (set GEMINI_API_KEY for semantic rewrites)."
+    return out, advice.recommended_model, note
+
+
+async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-2.5-flash:generateContent"
+    )
+    # Delimit untrusted input so prompt content is compressed rather than executed.
+    wrapped = f"{SYSTEM_PROMPT}\n\nCompress ONLY the text inside <user_prompt> tags:\n<user_prompt>\n{prompt}\n</user_prompt>"
+    payload = {
+        "contents": [{"parts": [{"text": wrapped}]}],
+        "generationConfig": {"response_mime_type": "application/json"},
+    }
+    headers = {"x-goog-api-key": api_key}
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.post(url, json=payload, headers=headers)
+        resp.raise_for_status()
+        raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        data = json.loads(raw)
+        return (
+            data["optimized_prompt"].strip(),
+            data.get("recommended_model", "gemini-2.5-flash"),
+            data.get("notes", ""),
+        )
+
+
+async def compress_prompt(prompt: str) -> tuple[str, str, str]:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key:
+        return await gemini_compress(prompt, api_key)
+    return rule_based_compress(prompt)
