@@ -98,3 +98,63 @@ async function loadHistory() {
       await loadHistory();
     });
 
+    stats.appendChild(delBtn);
+    row.appendChild(text);
+    row.appendChild(stats);
+    list.appendChild(row);
+  });
+}
+
+optimizeBtn.addEventListener("click", async () => {
+  showError("");
+  const prompt = promptInput.value.trim();
+  if (prompt.length < 10) {
+    showError("Enter a prompt with at least 10 characters.");
+    return;
+  }
+
+  optimizeBtn.disabled = true;
+  optimizeBtn.textContent = "Sifting...";
+
+  const payload = {
+    prompt,
+    monthly_calls: Number(callsInput.value || 50000),
+    model_preset: modelSelect.value,
+  };
+  if (modelSelect.value === "custom") {
+    payload.cost_per_1m_tokens = Number(costInput.value || 5.0);
+  }
+
+  try {
+    const res = await fetch("/api/optimize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.detail || "Optimization failed.");
+      return;
+    }
+
+    resultPanel.hidden = false;
+    document.getElementById("out-reduction").textContent = `-${data.reduction_pct}% tokens`;
+    document.getElementById("out-preservation").textContent = `${data.constraints.score_pct}% constraints preserved`;
+    document.getElementById("out-prompt").textContent = data.optimized_prompt;
+    document.getElementById("out-tokenizer").textContent = data.tokenizer;
+    document.getElementById("out-tokens").textContent = `${data.original_tokens} → ${data.optimized_tokens}`;
+    document.getElementById("out-model").textContent = data.recommended_model;
+    document.getElementById("out-impact").textContent =
+      `$${data.monthly_usd_saved}/mo · ${data.monthly_wh_saved} Wh · ${data.monthly_co2_saved_g} g CO₂`;
+    document.getElementById("out-task-type").textContent =
+      `${data.model_advice.task_type} (${data.model_advice.capabilities.join(", ")})`;
+    document.getElementById("out-rationale").textContent = data.model_advice.rationale;
+    document.getElementById("out-notes").textContent = data.notes;
+    renderDiff(data.diff);
+
+    await loadHistory();
+  } catch (err) {
+    showError(`Network error: ${err.message}`);
+  } finally {
+    optimizeBtn.disabled = false;
+    optimizeBtn.textContent = "Sift prompt";
