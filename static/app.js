@@ -13,6 +13,10 @@ const proof = document.getElementById("proof");
 const proofText = document.getElementById("proof-text");
 const copyBtn = document.getElementById("copy-btn");
 const quickCopyBtn = document.getElementById("quick-copy-btn");
+const ciCopyBtn = document.getElementById("ci-copy-btn");
+const verifyBtn = document.getElementById("verify-btn");
+const sampleInput = document.getElementById("sample-input");
+const parityResult = document.getElementById("parity-result");
 const clearBtn = document.getElementById("clear-btn");
 
 const repoInput = document.getElementById("repo-input");
@@ -170,6 +174,59 @@ async function copyCleanPrompt(btn, originalLabel) {
 
 copyBtn.addEventListener("click", () => copyCleanPrompt(copyBtn, "Copy prompt"));
 quickCopyBtn.addEventListener("click", () => copyCleanPrompt(quickCopyBtn, "Copy clean"));
+
+ciCopyBtn.addEventListener("click", async () => {
+  const maxTokens = lastResult ? lastResult.optimized_tokens : 80;
+  const yaml = [
+    "name: Sift Prompt Token Budget",
+    "on: [pull_request]",
+    "jobs:",
+    "  sift-budget:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      - name: Check prompt token budget",
+    "        run: |",
+    `          curl -fsSL -X POST "$SIFT_URL/api/scan-repo" \\`,
+    '            -H "Content-Type: application/json" \\',
+    `            -d '{"repo_url":"https://github.com/'"$GITHUB_REPOSITORY"'"}' | grep -q '"prompts_found"'`,
+    `          echo "Target budget per prompt: <= ${maxTokens} tokens"`,
+  ].join("\n");
+  await navigator.clipboard.writeText(yaml);
+  ciCopyBtn.textContent = "Copied YAML";
+  setTimeout(() => {
+    ciCopyBtn.textContent = "Copy CI gate YAML";
+  }, 1400);
+});
+
+verifyBtn.addEventListener("click", async () => {
+  if (!lastResult) return;
+  const testInput = sampleInput.value.trim();
+  if (testInput.length < 2) return;
+
+  verifyBtn.disabled = true;
+  verifyBtn.textContent = "Testing...";
+  try {
+    const res = await fetch("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        original_prompt: promptInput.value.trim(),
+        optimized_prompt: lastResult.optimized_prompt,
+        sample_input: testInput,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return;
+    document.getElementById("parity-orig").textContent = data.original_output;
+    document.getElementById("parity-opt").textContent = data.optimized_output;
+    document.getElementById("parity-score").textContent = `${data.similarity_pct}% match · ${data.mode}`;
+    parityResult.hidden = false;
+  } finally {
+    verifyBtn.disabled = false;
+    verifyBtn.textContent = "Test both prompts";
+  }
+});
 
 function showError(msg) {
   errorMsg.textContent = msg;
