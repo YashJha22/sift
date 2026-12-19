@@ -12,6 +12,8 @@ const errorMsg = document.getElementById("error-msg");
 const proof = document.getElementById("proof");
 const proofText = document.getElementById("proof-text");
 const copyBtn = document.getElementById("copy-btn");
+const quickCopyBtn = document.getElementById("quick-copy-btn");
+const clearBtn = document.getElementById("clear-btn");
 
 const repoInput = document.getElementById("repo-input");
 const scanRepoBtn = document.getElementById("scan-repo-btn");
@@ -152,13 +154,22 @@ document.getElementById("sample-repo-btn").addEventListener("click", () => {
   scanRepoBtn.click();
 });
 
-copyBtn.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("clean-text").textContent || "");
-  copyBtn.textContent = "Copied";
-  setTimeout(() => {
-    copyBtn.textContent = "Copy prompt";
-  }, 1200);
+clearBtn.addEventListener("click", () => {
+  promptInput.value = "";
+  updateWordCount();
+  promptInput.focus();
 });
+
+async function copyCleanPrompt(btn, originalLabel) {
+  await navigator.clipboard.writeText(document.getElementById("clean-text").textContent || "");
+  btn.textContent = "Copied";
+  setTimeout(() => {
+    btn.textContent = originalLabel;
+  }, 1200);
+}
+
+copyBtn.addEventListener("click", () => copyCleanPrompt(copyBtn, "Copy prompt"));
+quickCopyBtn.addEventListener("click", () => copyCleanPrompt(quickCopyBtn, "Copy clean"));
 
 function showError(msg) {
   errorMsg.textContent = msg;
@@ -308,6 +319,10 @@ optimizeBtn.addEventListener("click", async () => {
     document.getElementById("lg-reduction").textContent = `${data.reduction_pct}% fewer`;
     document.getElementById("lg-tokens").textContent =
       `${data.original_tokens} tokens down to ${data.optimized_tokens}`;
+    const ratio = data.original_tokens
+      ? Math.max(8, Math.round((data.optimized_tokens / data.original_tokens) * 100))
+      : 100;
+    document.getElementById("lg-bar").style.width = `${ratio}%`;
 
     const total = c.preserved.length + c.missing.length;
     document.getElementById("lg-rules").textContent = total ? `${c.preserved.length} of ${total}` : "none found";
