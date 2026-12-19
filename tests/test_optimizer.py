@@ -1,0 +1,58 @@
+from sift.optimizer import (
+    build_word_diff,
+    classify_task_and_model,
+    compute_savings,
+    count_tokens,
+    resolve_price,
+    rule_based_compress,
+    verify_constraints,
+)
+
+
+def test_classify_task_and_model():
+    cls = classify_task_and_model("Classify this ticket into JSON with keys category and urgency.")
+    assert "classification" in cls.capabilities
+    assert "structured-output" in cls.capabilities
+    assert "flash" in cls.recommended_model or "mini" in cls.recommended_model
+
+    deep = classify_task_and_model("Prove this distributed systems tradeoff step by step and audit the architecture.")
+    assert "deep-reasoning" in deep.capabilities
+    assert "sonnet" in deep.recommended_model or "pro" in deep.recommended_model
+
+
+def test_count_tokens_positive():
+    tokens, name = count_tokens("Return valid JSON with keys id and status.")
+    assert tokens > 0
+    assert name in ("tiktoken:cl100k_base", "regex-fallback")
+
+
+def test_compute_savings_math():
+    est = compute_savings(tokens_saved=100, monthly_calls=100_000, price_per_1m=2.50)
+    assert est.usd == 25.0
+    assert est.wh == 3500.0
+    assert est.co2_g == 1400.0
+
+
+def test_resolve_price_override():
+    assert resolve_price("gpt-4o", None) == 2.50
+    assert resolve_price("gpt-4o", 7.50) == 7.50
+
+
+def test_rule_based_compress_preserves_constraints():
+    prompt = (
+        'You are a helpful AI assistant. Please kindly classify the ticket '
+        'and return ONLY valid JSON with "category" and "urgency" under 25 words.'
+    )
+    compressed, _, _ = rule_based_compress(prompt)
+    assert len(compressed) < len(prompt)
+
+    check = verify_constraints(prompt, compressed)
+    assert check["score_pct"] == 100.0
+    assert check["missing"] == []
+
+
+def test_word_diff_marks_deletions():
+    diff = build_word_diff("Please kindly return JSON", "return JSON")
+    kinds = {seg["kind"] for seg in diff}
+    assert "delete" in kinds
+    assert "equal" in kinds
