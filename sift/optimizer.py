@@ -282,10 +282,13 @@ async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
         "gemini-2.5-flash:generateContent"
     )
     # Delimit untrusted input so prompt content is compressed rather than executed.
-    wrapped = f"{SYSTEM_PROMPT}\n\nCompress ONLY the text inside <user_prompt> tags:\n<user_prompt>\n{prompt}\n</user_prompt>"
     payload = {
-        "contents": [{"parts": [{"text": wrapped}]}],
-        "generationConfig": {"response_mime_type": "application/json"},
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"parts": [{"text": f"<user_prompt>\n{prompt}\n</user_prompt>"}]}],
+        "generationConfig": {
+            "response_mime_type": "application/json",
+            "maxOutputTokens": 4096,
+        },
     }
     headers = {"x-goog-api-key": api_key}
     async with httpx.AsyncClient(timeout=30) as client:
@@ -317,13 +320,9 @@ async def run_prompt_once(system_prompt: str, sample_input: str, api_key: str) -
         "gemini-2.5-flash:generateContent"
     )
     payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": f"{system_prompt}\n\nINPUT:\n{sample_input}"},
-                ]
-            }
-        ],
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"parts": [{"text": sample_input}]}],
+        "generationConfig": {"maxOutputTokens": 1024},
     }
     headers = {"x-goog-api-key": api_key}
     async with httpx.AsyncClient(timeout=30) as client:

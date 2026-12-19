@@ -49,9 +49,15 @@ async def add_security_headers(request: Request, call_next):
 
 
 def enforce_rate_limit(request: Request) -> None:
-    ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = forwarded or (request.client.host if request.client else "unknown")
     now = time.monotonic()
     cutoff = now - RATE_LIMIT_WINDOW_S
+
+    # Drop stale buckets so memory stays bounded under distributed traffic.
+    for key in [k for k, ts in _rate_buckets.items() if not ts or ts[-1] <= cutoff]:
+        del _rate_buckets[key]
+
     recent = [t for t in _rate_buckets[ip] if t > cutoff]
     if len(recent) >= RATE_LIMIT_MAX:
         _rate_buckets[ip] = recent
