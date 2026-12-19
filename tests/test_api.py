@@ -85,3 +85,9 @@ def test_verify_parity_offline(monkeypatch):
     body = resp.json()
     assert body["mode"] == "offline-structural"
     assert body["similarity_pct"] == 100.0
+
+
+def test_whitespace_only_prompt_rejected():
+    _rate_buckets.clear()
+    resp = client.post("/api/optimize", json={"prompt": "            "})
+    assert resp.status_code == 422

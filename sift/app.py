@@ -9,7 +9,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from sift.db import OptimizationRun, SessionLocal, init_db
@@ -72,6 +72,14 @@ class OptimizeRequest(BaseModel):
     tool: str = Field(default="direct-api")
     model_preset: str = Field(default="gpt-4o")
     cost_per_1m_tokens: float | None = Field(default=None, ge=0.05, le=100.0)
+
+    @field_validator("prompt")
+    @classmethod
+    def prompt_not_blank(cls, v: str) -> str:
+        stripped = v.strip()
+        if len(stripped) < 10:
+            raise ValueError("Prompt must contain at least 10 non-whitespace characters.")
+        return stripped
 
 
 class DiffSegment(BaseModel):

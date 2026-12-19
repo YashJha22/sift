@@ -303,7 +303,11 @@ async def gemini_compress(prompt: str, api_key: str) -> tuple[str, str, str]:
 async def compress_prompt(prompt: str) -> tuple[str, str, str]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if api_key:
-        return await gemini_compress(prompt, api_key)
+        try:
+            return await gemini_compress(prompt, api_key)
+        except (httpx.HTTPError, KeyError, ValueError):
+            out, model, _ = rule_based_compress(prompt)
+            return out, model, "Gemini API unavailable or rate-limited; fell back to local compressor."
     return rule_based_compress(prompt)
 
 
