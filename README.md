@@ -26,6 +26,8 @@ res = optimize(system_prompt, tool="claude-code", monthly_calls=100_000)
 print(res["optimized_prompt"], res["tokens_saved"], res["recommended_model"])
 ```
 
+Also ships as a ready-to-use agent skill at [`skills/sift/SKILL.md`](skills/sift/SKILL.md) so coding agents (Antigravity, Claude Code, Cursor, Codex) can audit prompts automatically before you ship.
+
 ## What It Does
 
 - **Prompt audit & markup (`POST /api/optimize`):** Counts tokens with `tiktoken` (`cl100k_base`), strips filler via Gemini 2.5 Flash (or deterministic offline rules), renders a proofreader diff with protected-rule checks, and logs runs to SQLite.
