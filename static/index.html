@@ -13,7 +13,7 @@
   <link rel="preload" href="/static/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=42" />
+  <link rel="stylesheet" href="/static/styles.css?v=43" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebApplication","name":"Sift","applicationCategory":"DeveloperApplication","description":"Audit and compress verbose LLM prompts, preserve constraints, and estimate GPU energy and cost savings."}
   </script>
@@ -63,6 +63,7 @@
         <button class="cap-link" data-preset="sql" type="button">SQL review</button>
         <button id="hero-sample-repo" class="cap-link" type="button">scan YashJha22/sift</button>
         <button id="hero-open-ledger" class="cap-link" type="button">ledger (<span id="hero-tab-count">0</span>)</button>
+        <button id="hero-open-integrate" class="cap-link" type="button">CLI &amp; SDK</button>
       </div>
     </div>
   </section>
@@ -91,6 +92,7 @@
         <button class="nav-item active" data-tab="optimizer" type="button">Audit prompt</button>
         <button class="nav-item" data-tab="scanner" type="button">Scan repo</button>
         <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
+        <button class="nav-item" data-tab="integrate" type="button">Use in code</button>
       </nav>
 
       <div class="topbar-controls">
@@ -204,6 +206,7 @@
                 <button id="ci-copy-btn" type="button" class="action-pill">Copy CI gate YAML</button>
                 <button id="quick-parity-btn" type="button" class="action-pill">Verify output parity</button>
                 <button id="quick-scan-btn" type="button" class="action-pill">Scan a GitHub repo</button>
+                <button id="quick-integrate-btn" type="button" class="action-pill">Use in CLI / SDK</button>
               </div>
             </section>
           </div>
@@ -241,6 +244,39 @@
               </div>
               <div id="history-list" class="history-list"></div>
               <p id="header-total" class="notes"></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="view-integrate" class="view center-view" hidden>
+          <div class="center-scroll">
+            <div class="sheet">
+              <div class="sheet-top">
+                <h2>Use Sift in your workflow</h2>
+                <span class="live-count">Zero browser required</span>
+              </div>
+              <p class="section-sub">Run the same prompt check from a terminal, Python script, GitHub Action, or coding agent. Snippets update automatically with your current tool, model, call volume, and token budget.</p>
+
+              <div class="snippet-tabs" role="tablist" aria-label="Integration method">
+                <button class="snippet-tab active" data-snippet="cli" type="button">CLI</button>
+                <button class="snippet-tab" data-snippet="sdk" type="button">Python SDK</button>
+                <button class="snippet-tab" data-snippet="skill" type="button">Agent Skill</button>
+                <button class="snippet-tab" data-snippet="ci" type="button">CI Gate</button>
+              </div>
+
+              <div class="terminal-card">
+                <div class="terminal-head">
+                  <div class="terminal-dots" aria-hidden="true">
+                    <span class="dot-red"></span>
+                    <span class="dot-gold"></span>
+                    <span class="dot-green"></span>
+                  </div>
+                  <span id="snippet-filename" class="terminal-file">terminal</span>
+                  <button id="snippet-copy-btn" type="button" class="terminal-copy-btn">Copy</button>
+                </div>
+                <pre id="snippet-code" class="terminal-code"></pre>
+              </div>
+              <p id="snippet-hint" class="notes"></p>
             </div>
           </div>
         </div>
@@ -324,6 +360,6 @@
     <button id="cookie-accept" type="button" class="secondary-btn">Got it</button>
   </div>
 
-  <script src="/static/app.js?v=42"></script>
+  <script src="/static/app.js?v=44"></script>
 </body>
 </html>
