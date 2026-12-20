@@ -1,5 +1,21 @@
 const heroForm = document.getElementById("hero-form");
 const heroInput = document.getElementById("hero-input");
+const inputSheet = document.getElementById("input-sheet");
+const promptPreview = document.getElementById("prompt-preview");
+const toggleEditorBtn = document.getElementById("toggle-editor-btn");
+const brandHomeBtn = document.getElementById("brand-home-btn");
+const newAuditBtn = document.getElementById("new-audit-btn");
+const heroOpenLedger = document.getElementById("hero-open-ledger");
+const bottomComposer = document.getElementById("bottom-composer");
+const bottomInput = document.getElementById("bottom-input");
+const quickParityBtn = document.getElementById("quick-parity-btn");
+const quickScanBtn = document.getElementById("quick-scan-btn");
+const railEmpty = document.getElementById("rail-empty");
+const railMetrics = document.getElementById("rail-metrics");
+const sidebarHistory = document.getElementById("sidebar-history");
+const appBody = document.getElementById("app-body");
+const toggleLeftBtn = document.getElementById("toggle-left-btn");
+const toggleRightBtn = document.getElementById("toggle-right-btn");
 const promptInput = document.getElementById("prompt-input");
 const liveCount = document.getElementById("live-count");
 const toolSelect = document.getElementById("tool-select");
@@ -13,7 +29,6 @@ const errorMsg = document.getElementById("error-msg");
 const proof = document.getElementById("proof");
 const proofText = document.getElementById("proof-text");
 const copyBtn = document.getElementById("copy-btn");
-const quickCopyBtn = document.getElementById("quick-copy-btn");
 const ciCopyBtn = document.getElementById("ci-copy-btn");
 const verifyBtn = document.getElementById("verify-btn");
 const sampleInput = document.getElementById("sample-input");
@@ -134,6 +149,43 @@ const PRESETS = {
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lastResult = null;
 
+function switchSubtab(target) {
+  document.querySelectorAll(".sub-tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.subtab === target);
+  });
+  document.querySelectorAll(".subpanel").forEach((p) => {
+    p.hidden = p.id !== `subpanel-${target}`;
+  });
+}
+
+document.querySelectorAll(".sub-tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchSubtab(btn.dataset.subtab));
+});
+
+function setEditorCollapsed(collapsed) {
+  if (!inputSheet || !toggleEditorBtn) return;
+  inputSheet.classList.toggle("is-collapsed", collapsed);
+  toggleEditorBtn.textContent = collapsed ? "Edit" : "Done";
+  if (promptPreview) {
+    promptPreview.hidden = !collapsed || !promptInput.value.trim();
+    promptPreview.textContent = promptInput.value.trim();
+  }
+}
+
+function enterWorkspace(target = "optimizer") {
+  document.body.classList.add("in-workspace");
+  switchTab(target, false);
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function returnToLanding() {
+  document.body.classList.remove("in-workspace");
+  heroInput.value = "";
+  heroInput.style.height = "auto";
+  window.scrollTo({ top: 0, behavior: "instant" });
+  heroInput.focus();
+}
+
 function switchTab(target, shouldScroll = false) {
   document.querySelectorAll(".nav-item").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === target);
@@ -142,15 +194,67 @@ function switchTab(target, shouldScroll = false) {
     v.hidden = v.id !== `view-${target}`;
   });
   if (shouldScroll) {
-    document.getElementById("workspace-anchor").scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
   }
 }
 
 document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab, true));
+  btn.addEventListener("click", () => enterWorkspace(btn.dataset.tab));
+});
+
+if (brandHomeBtn) brandHomeBtn.addEventListener("click", returnToLanding);
+if (newAuditBtn) newAuditBtn.addEventListener("click", returnToLanding);
+if (heroOpenLedger) heroOpenLedger.addEventListener("click", () => enterWorkspace("history"));
+if (quickParityBtn) quickParityBtn.addEventListener("click", () => switchSubtab("parity"));
+if (quickScanBtn) quickScanBtn.addEventListener("click", () => enterWorkspace("scanner"));
+if (toggleLeftBtn && appBody) {
+  toggleLeftBtn.addEventListener("click", () => {
+    const hidden = appBody.classList.toggle("hide-left");
+    toggleLeftBtn.setAttribute("aria-pressed", String(hidden));
+  });
+}
+if (toggleRightBtn && appBody) {
+  toggleRightBtn.addEventListener("click", () => {
+    const hidden = appBody.classList.toggle("hide-right");
+    toggleRightBtn.setAttribute("aria-pressed", String(hidden));
+  });
+}
+if (bottomComposer && bottomInput) {
+  bottomComposer.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = bottomInput.value.trim();
+    if (!val) return;
+    bottomInput.value = "";
+    if (/^https?:\/\/(www\.)?github\.com\//i.test(val)) {
+      repoInput.value = val;
+      enterWorkspace("scanner");
+      scanRepoBtn.click();
+      return;
+    }
+    promptInput.value = val;
+    updateWordCount();
+    enterWorkspace("optimizer");
+    optimizeBtn.click();
+  });
+}
+if (toggleEditorBtn) {
+  toggleEditorBtn.addEventListener("click", () => {
+    const willOpen = inputSheet.classList.contains("is-collapsed");
+    setEditorCollapsed(!willOpen);
+    if (willOpen) promptInput.focus();
+  });
+}
+
+heroInput.addEventListener("input", () => {
+  heroInput.style.height = "auto";
+  heroInput.style.height = `${Math.min(220, heroInput.scrollHeight)}px`;
+});
+
+heroInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    heroForm.requestSubmit();
+  }
 });
 
 heroForm.addEventListener("submit", (e) => {
@@ -159,25 +263,25 @@ heroForm.addEventListener("submit", (e) => {
   if (!val) {
     promptInput.value = PRESETS.rag;
     updateWordCount();
-    switchTab("optimizer", true);
+    enterWorkspace("optimizer");
     optimizeBtn.click();
     return;
   }
   if (/^https?:\/\/(www\.)?github\.com\//i.test(val)) {
     repoInput.value = val;
-    switchTab("scanner", true);
+    enterWorkspace("scanner");
     scanRepoBtn.click();
     return;
   }
   promptInput.value = val;
   updateWordCount();
-  switchTab("optimizer", true);
+  enterWorkspace("optimizer");
   optimizeBtn.click();
 });
 
 document.getElementById("hero-sample-repo").addEventListener("click", () => {
   repoInput.value = "https://github.com/YashJha22/sift";
-  switchTab("scanner", true);
+  enterWorkspace("scanner");
   scanRepoBtn.click();
 });
 
@@ -215,8 +319,8 @@ function renderLedger() {
   const phones = Math.round(wh / 12);
 
   document.getElementById("lg-month").textContent = `$${month.toFixed(2)}`;
-  document.getElementById("lg-routed").textContent = `$${routedMonth.toFixed(2)}/mo`;
-  document.getElementById("lg-year").textContent = `$${(month * 12).toFixed(0)}`;
+  document.getElementById("lg-routed").textContent = `up to $${routedMonth.toFixed(2)}/mo`;
+  document.getElementById("lg-year").textContent = `$${(month * 12).toFixed(0)} / yr`;
   document.getElementById("lg-energy").textContent =
     wh >= 1000 ? `${(wh / 1000).toFixed(2)} kWh` : `${wh.toFixed(0)} Wh`;
   document.getElementById("lg-co2").textContent = `${co2.toFixed(0)} g`;
@@ -244,7 +348,7 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
     promptInput.value = PRESETS[key];
     if (PRESET_SAMPLES[key]) sampleInput.value = PRESET_SAMPLES[key];
     updateWordCount();
-    switchTab("optimizer", true);
+    enterWorkspace("optimizer");
     optimizeBtn.click();
   });
 });
@@ -273,10 +377,7 @@ async function copyText(text, btn, originalLabel) {
 }
 
 copyBtn.addEventListener("click", () =>
-  copyText(document.getElementById("clean-text").textContent || "", copyBtn, "Copy prompt")
-);
-quickCopyBtn.addEventListener("click", () =>
-  copyText(document.getElementById("clean-text").textContent || "", quickCopyBtn, "Copy clean")
+  copyText(document.getElementById("clean-text").textContent || "", copyBtn, "Copy clean prompt")
 );
 
 ciCopyBtn.addEventListener("click", async () => {
@@ -416,12 +517,15 @@ async function loadHistory() {
 
   const count = data.totals.runs;
   document.getElementById("tab-count").textContent = count;
+  const heroCount = document.getElementById("hero-tab-count");
+  if (heroCount) heroCount.textContent = count;
   document.getElementById("header-total").textContent = count
     ? `${count} ${count === 1 ? "audit" : "audits"} would save about $${data.totals.monthly_usd_saved.toFixed(2)} a month in total.`
     : "";
 
   const list = document.getElementById("history-list");
   list.textContent = "";
+  if (sidebarHistory) sidebarHistory.textContent = "";
   if (!data.runs.length) {
     const empty = document.createElement("p");
     empty.className = "notes";
@@ -431,6 +535,20 @@ async function loadHistory() {
   }
 
   data.runs.forEach((run) => {
+    if (sidebarHistory) {
+      const sbtn = document.createElement("button");
+      sbtn.type = "button";
+      sbtn.className = "sidebar-item";
+      const stitle = document.createElement("span");
+      stitle.className = "sidebar-item-title";
+      stitle.textContent = run.optimized_prompt;
+      const smeta = document.createElement("span");
+      smeta.className = "sidebar-item-meta";
+      smeta.textContent = `-${run.tokens_saved} tok · $${run.monthly_usd_saved}/mo`;
+      sbtn.append(stitle, smeta);
+      sbtn.addEventListener("click", () => enterWorkspace("history"));
+      sidebarHistory.appendChild(sbtn);
+    }
     const row = document.createElement("div");
     row.className = "history-row";
 
@@ -489,6 +607,8 @@ optimizeBtn.addEventListener("click", async () => {
 
     lastResult = data;
     proof.hidden = false;
+    if (railEmpty) railEmpty.hidden = true;
+    if (railMetrics) railMetrics.hidden = false;
     parityResult.hidden = true;
     parityError.hidden = true;
 
@@ -498,13 +618,17 @@ optimizeBtn.addEventListener("click", async () => {
     document.getElementById("lg-reduction").textContent = `${data.reduction_pct}% fewer`;
     document.getElementById("lg-tokens").textContent =
       `${data.original_tokens} tokens down to ${data.optimized_tokens}`;
+    document.getElementById("compare-orig-tok").textContent = `${data.original_tokens} tok`;
+    document.getElementById("compare-opt-tok").textContent = `${data.optimized_tokens} tok`;
     const ratio = data.original_tokens
       ? Math.max(8, Math.round((data.optimized_tokens / data.original_tokens) * 100))
       : 100;
     document.getElementById("lg-bar").style.width = `${ratio}%`;
 
     const total = c.preserved.length + c.missing.length;
-    document.getElementById("lg-rules").textContent = total ? `${c.preserved.length} of ${total}` : "none found";
+    const rulesTxt = total ? `${c.preserved.length}/${total} rules kept` : "No strict rules";
+    document.getElementById("lg-rules").textContent = rulesTxt;
+    document.getElementById("lg-rules-badge").textContent = rulesTxt;
     const missing = document.getElementById("lg-missing");
     missing.hidden = c.missing.length === 0;
     missing.textContent = c.missing.length ? `Check these before shipping: ${c.missing.join(", ")}.` : "";
@@ -519,8 +643,10 @@ optimizeBtn.addEventListener("click", async () => {
       `${data.notes} Engine: ${engineLabel}. Tokens counted with ${data.tokenizer}.`;
 
     renderLedger();
+    switchSubtab("diff");
+    if (toggleEditorBtn) toggleEditorBtn.hidden = false;
+    setEditorCollapsed(true);
     await loadHistory();
-    proof.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
   } catch (err) {
     showError(`Could not reach the server: ${err.message}`);
   } finally {
@@ -628,3 +754,325 @@ if (cookieBanner && cookieAccept && !localStorage.getItem("sift_cookie_ack")) {
     cookieBanner.hidden = true;
   });
 }
+
+
+if (heroForm && !reducedMotion) {
+  heroForm.addEventListener("pointermove", (e) => {
+    const r = heroForm.getBoundingClientRect();
+    heroForm.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    heroForm.style.setProperty("--my", `${e.clientY - r.top}px`);
+  });
+}
+
+
+(function initRevolvingEarth() {
+  const canvas = document.getElementById("sift-bg-canvas");
+  if (!canvas) return;
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
+  if (!gl) return;
+
+  const eraPill = document.getElementById("earth-era-pill");
+
+  const VS = `
+    attribute vec2 a_pos;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }
+  `;
+
+  const FS = `
+    precision highp float;
+    varying vec2 v_uv;
+    uniform vec2 u_res;
+    uniform float u_rot;
+    uniform float u_evo;
+    uniform sampler2D u_green;
+    uniform sampler2D u_modern;
+    uniform sampler2D u_jupiter;
+    uniform sampler2D u_mercury;
+
+    const float PI = 3.14159265359;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p *= 2.05;
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec2 px = v_uv * u_res;
+      // Dramatic side-angled sunlight for real 3D day/night terminators
+      vec3 lightDir = normalize(vec3(-0.68, 0.34, 0.65));
+      vec3 viewDir = vec3(0.0, 0.0, 1.0);
+
+      // 1. Deep space black-grey dark matter nebula + crisp pinpoint stars
+      vec2 uvN = px / min(u_res.x, u_res.y);
+      float neb1 = fbm(uvN * 2.0 + vec2(u_rot * 0.04, 0.25));
+      float neb2 = fbm(uvN * 4.2 - vec2(0.15, u_rot * 0.025));
+      vec3 bg = mix(vec3(0.02, 0.024, 0.028), vec3(0.085, 0.098, 0.108), neb1 * 0.85);
+      bg += vec3(0.04, 0.045, 0.052) * smoothstep(0.48, 0.88, neb2);
+
+      // Clean sub-pixel stars (two scales, zero blocky squares)
+      vec2 s1 = floor(px * 0.5);
+      float r1 = hash(s1);
+      if (r1 > 0.9978) {
+        vec2 f1 = fract(px * 0.5) - 0.5;
+        float d1 = exp(-dot(f1, f1) * 18.0);
+        float tw = 0.6 + 0.4 * sin(u_rot * 5.0 + r1 * 800.0);
+        bg += vec3(0.88, 0.92, 0.98) * d1 * tw * 0.95;
+      }
+
+      // 2. Mercury (left flank — real cratered texture with dramatic solar crescent)
+      float rMerc = min(u_res.x * 0.054, u_res.y * 0.078);
+      vec2 cMerc = vec2(u_res.x * 0.145, u_res.y * 0.58 + sin(u_rot) * 7.0);
+      vec2 pm = (px - cMerc) / rMerc;
+      float rm2 = dot(pm, pm);
+      if (rm2 <= 1.0) {
+        float zm = sqrt(max(0.0, 1.0 - rm2));
+        vec3 nm = vec3(pm.x, pm.y, zm);
+        float lonM = atan(nm.x, nm.z) + u_rot * 0.35;
+        float latM = asin(clamp(nm.y, -1.0, 1.0));
+        vec2 uvM = vec2(fract(lonM / (2.0 * PI) + 0.5), 0.5 - latM / PI);
+        vec3 rock = texture2D(u_mercury, uvM).rgb;
+        float diffM = max(dot(nm, lightDir), 0.0);
+        float shadeM = 0.05 + 1.02 * pow(diffM, 0.92);
+        vec3 colM = rock * shadeM + vec3(0.55, 0.58, 0.62) * pow(1.0 - zm, 3.5) * diffM * 0.14;
+        bg = mix(bg, colM, smoothstep(1.0, 0.94, sqrt(rm2)));
+      }
+
+      // 3. Jupiter (right flank — real NASA Juno/Cassini texture with dramatic 3D terminator)
+      float rJup = min(u_res.x * 0.112, u_res.y * 0.16);
+      vec2 cJup = vec2(u_res.x * 0.86, u_res.y * 0.35 - sin(u_rot) * 9.0);
+      vec2 pj = (px - cJup) / rJup;
+      float rj2 = dot(pj, pj);
+      if (rj2 <= 1.0) {
+        float zj = sqrt(max(0.0, 1.0 - rj2));
+        vec3 nj = vec3(pj.x, pj.y, zj);
+        float tiltJ = 0.12;
+        vec3 njt = vec3(nj.x, nj.y * cos(tiltJ) - nj.z * sin(tiltJ), nj.y * sin(tiltJ) + nj.z * cos(tiltJ));
+        float lonJ = atan(njt.x, njt.z) + u_rot * 0.65;
+        float latJ = asin(clamp(njt.y, -1.0, 1.0));
+        vec2 uvJ = vec2(fract(lonJ / (2.0 * PI) + 0.5), 0.5 - latJ / PI);
+        vec3 jCol = texture2D(u_jupiter, uvJ).rgb;
+        float diffJ = max(dot(nj, lightDir), 0.0);
+        float shadeJ = 0.05 + 1.04 * pow(diffJ, 0.88);
+        vec3 colJ = jCol * shadeJ + vec3(0.86, 0.72, 0.56) * pow(1.0 - zj, 3.0) * diffJ * 0.22;
+        bg = mix(bg, colJ, smoothstep(1.0, 0.96, sqrt(rj2)));
+      } else {
+        float dJ = sqrt(rj2) - 1.0;
+        bg += vec3(0.76, 0.58, 0.42) * exp(-dJ * 10.0) * 0.12;
+      }
+
+      // 4. Centerpiece: Real 3D Photorealistic Revolving Earth (1926 -> 2026)
+      float R = min(u_res.x * 0.295, u_res.y * 0.425);
+      vec2 center = vec2(u_res.x * 0.5, u_res.y * 0.49);
+      vec2 p = (px - center) / R;
+      float r2 = dot(p, p);
+
+      if (r2 > 1.0) {
+        float dist = sqrt(r2) - 1.0;
+        // Sunlit-side atmospheric scatter glow
+        float sunSide = clamp(dot(normalize(vec3(p, 0.2)), lightDir) * 0.65 + 0.55, 0.15, 1.0);
+        float glow = exp(-dist * 7.8) * 0.46 * sunSide;
+        vec3 atmo = mix(vec3(0.22, 0.66, 0.88), vec3(0.88, 0.48, 0.24), u_evo * 0.75);
+        bg += atmo * glow;
+        gl_FragColor = vec4(bg, 1.0);
+        return;
+      }
+
+      float z = sqrt(max(0.0, 1.0 - r2));
+      vec3 n = vec3(p.x, p.y, z);
+      float tilt = 0.26;
+      float ct = cos(tilt), stT = sin(tilt);
+      vec3 nt = vec3(n.x, n.y * ct - n.z * stT, n.y * stT + n.z * ct);
+
+      float lon = atan(nt.x, nt.z) + u_rot;
+      float lat = asin(clamp(nt.y, -1.0, 1.0));
+      vec2 texUV = vec2(fract(lon / (2.0 * PI) + 0.5), 0.5 - lat / PI);
+
+      vec3 colGreen = texture2D(u_green, texUV).rgb;
+      vec3 colModern = texture2D(u_modern, texUV).rgb;
+
+      // Boost lush green forests on 1926 map
+      float isGreenLand = clamp((colGreen.g - colGreen.b) * 3.2, 0.0, 1.0);
+      colGreen = mix(colGreen, colGreen * vec3(0.76, 1.24, 0.70), isGreenLand * 0.52);
+
+      // Extract urban city lights from modern map & intensify ochre deforestation
+      float cityLight = clamp((colModern.r + colModern.g - colModern.b * 1.95 - 0.32) * 2.5, 0.0, 1.0);
+      vec3 deforested = colModern * vec3(1.14, 0.92, 0.74);
+
+      vec3 surf = mix(colGreen, deforested, u_evo);
+
+      // Ocean mask for realistic sunlight specular glint
+      float isOcean = clamp((surf.b - max(surf.r, surf.g) * 0.92) * 4.5, 0.0, 1.0);
+      vec3 halfVec = normalize(lightDir + viewDir);
+      float spec = pow(max(dot(n, halfVec), 0.0), 42.0) * isOcean * 0.55;
+
+      // True day/night terminator lighting
+      float ndl = dot(n, lightDir);
+      float dayFactor = smoothstep(-0.14, 0.28, ndl);
+      float nightFactor = 1.0 - smoothstep(-0.18, 0.16, ndl);
+      float diffuse = max(ndl, 0.0);
+
+      // Independent drifting translucent cloud layer (moves faster than continents)
+      float cloudLon = lon + u_rot * 0.24;
+      float clouds = fbm(vec2(cloudLon * 3.2, lat * 4.8));
+      clouds = smoothstep(0.50, 0.80, clouds) * (0.48 - u_evo * 0.12);
+
+      vec3 dayCol = mix(surf, vec3(0.95, 0.97, 0.99), clouds * 0.72) * (0.10 + 0.96 * diffuse) + vec3(0.95, 0.97, 1.0) * spec;
+
+      // Night-side city lights glowing in warm amber ONLY on the dark terminator side
+      vec3 nightCol = surf * 0.06 + vec3(1.0, 0.64, 0.22) * cityLight * u_evo * 1.65;
+      vec3 col = mix(nightCol, dayCol, dayFactor) + vec3(1.0, 0.62, 0.20) * cityLight * u_evo * nightFactor * 0.95;
+
+      // Rayleigh atmospheric Fresnel rim (blue-cyan on sunlit limb, warming with 2026 haze)
+      float fresnel = pow(1.0 - z, 2.8);
+      vec3 rimCol = mix(vec3(0.32, 0.76, 0.96), vec3(0.94, 0.50, 0.24), u_evo * 0.78);
+      col += rimCol * fresnel * (0.18 + 0.72 * max(ndl + 0.25, 0.0));
+
+      float edge = smoothstep(1.0, 0.985, sqrt(r2));
+      gl_FragColor = vec4(mix(bg, col, edge), 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return sh;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const locPos = gl.getAttribLocation(prog, "a_pos");
+  gl.enableVertexAttribArray(locPos);
+  gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, "u_res");
+  const uRot = gl.getUniformLocation(prog, "u_rot");
+  const uEvo = gl.getUniformLocation(prog, "u_evo");
+  gl.uniform1i(gl.getUniformLocation(prog, "u_green"), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, "u_modern"), 1);
+  gl.uniform1i(gl.getUniformLocation(prog, "u_jupiter"), 2);
+  gl.uniform1i(gl.getUniformLocation(prog, "u_mercury"), 3);
+
+  let loaded = 0;
+  function loadTex(unit, url) {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([42, 110, 92, 255]));
+    const img = new Image();
+    img.onload = () => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      loaded += 1;
+      if (loaded === 4 && reducedMotion) render(0, 0);
+    };
+    img.src = url;
+  }
+
+  loadTex(0, "/static/earth-green.jpg");
+  loadTex(1, "/static/earth-modern.jpg");
+  loadTex(2, "/static/jupiter.jpg");
+  loadTex(3, "/static/mercury.jpg");
+
+  let w = 0;
+  let h = 0;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
+    h = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
+    canvas.width = w;
+    canvas.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  function render(rot, evo) {
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(uRes, w, h);
+    gl.uniform1f(uRot, rot);
+    gl.uniform1f(uEvo, evo);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  // Full 360-degree turn = 16 seconds of 100-year evolution (1926 -> 2026 -> restored)
+  const TURN_S = 16;
+  let elapsed = 0;
+  let lastTs = performance.now();
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.body.classList.contains("in-workspace") || document.hidden) {
+      lastTs = now;
+      return;
+    }
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    elapsed += dt;
+
+    const p = (elapsed % TURN_S) / TURN_S; // 0..1 across one 360-deg revolution
+    const rot = p * Math.PI * 2;
+    // 0..0.08: pure lush green (1926), 0.08..0.76: 100 years of deforestation & cities, 0.76..1.0: restore to green
+    let evo = 0;
+    if (p < 0.08) {
+      evo = 0;
+    } else if (p < 0.76) {
+      evo = (p - 0.08) / 0.68;
+    } else {
+      evo = 1 - (p - 0.76) / 0.24;
+    }
+    evo = evo * evo * (3 - 2 * evo); // smoothstep
+
+    if (eraPill) {
+      const year = Math.round(1926 + evo * 100);
+      const label = evo < 0.22
+        ? "Pristine Green Earth"
+        : evo < 0.62
+          ? "Deforestation & Urban Growth"
+          : "100 Years · Megacities & Compute Load";
+      eraPill.textContent = `${year} · ${label}`;
+    }
+
+    render(rot, evo);
+  }
+
+  if (!reducedMotion) requestAnimationFrame(loop);
+})();
