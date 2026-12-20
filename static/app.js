@@ -6,10 +6,16 @@ const toggleEditorBtn = document.getElementById("toggle-editor-btn");
 const brandHomeBtn = document.getElementById("brand-home-btn");
 const newAuditBtn = document.getElementById("new-audit-btn");
 const heroOpenLedger = document.getElementById("hero-open-ledger");
+const heroOpenIntegrate = document.getElementById("hero-open-integrate");
 const bottomComposer = document.getElementById("bottom-composer");
 const bottomInput = document.getElementById("bottom-input");
 const quickParityBtn = document.getElementById("quick-parity-btn");
 const quickScanBtn = document.getElementById("quick-scan-btn");
+const quickIntegrateBtn = document.getElementById("quick-integrate-btn");
+const snippetCodeEl = document.getElementById("snippet-code");
+const snippetFileEl = document.getElementById("snippet-filename");
+const snippetHintEl = document.getElementById("snippet-hint");
+const snippetCopyBtn = document.getElementById("snippet-copy-btn");
 const railEmpty = document.getElementById("rail-empty");
 const railMetrics = document.getElementById("rail-metrics");
 const sidebarHistory = document.getElementById("sidebar-history");
@@ -205,8 +211,16 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 if (brandHomeBtn) brandHomeBtn.addEventListener("click", returnToLanding);
 if (newAuditBtn) newAuditBtn.addEventListener("click", returnToLanding);
 if (heroOpenLedger) heroOpenLedger.addEventListener("click", () => enterWorkspace("history"));
+if (heroOpenIntegrate) heroOpenIntegrate.addEventListener("click", () => {
+  renderSnippet();
+  enterWorkspace("integrate");
+});
 if (quickParityBtn) quickParityBtn.addEventListener("click", () => switchSubtab("parity"));
 if (quickScanBtn) quickScanBtn.addEventListener("click", () => enterWorkspace("scanner"));
+if (quickIntegrateBtn) quickIntegrateBtn.addEventListener("click", () => {
+  renderSnippet();
+  enterWorkspace("integrate");
+});
 if (toggleLeftBtn && appBody) {
   toggleLeftBtn.addEventListener("click", () => {
     const hidden = appBody.classList.toggle("hide-left");
@@ -643,6 +657,7 @@ optimizeBtn.addEventListener("click", async () => {
       `${data.notes} Engine: ${engineLabel}. Tokens counted with ${data.tokenizer}.`;
 
     renderLedger();
+    renderSnippet();
     switchSubtab("diff");
     if (toggleEditorBtn) toggleEditorBtn.hidden = false;
     setEditorCollapsed(true);
@@ -1076,3 +1091,129 @@ if (heroForm && !reducedMotion) {
 
   if (!reducedMotion) requestAnimationFrame(loop);
 })();
+
+
+let activeSnippet = "cli";
+
+function buildCiYaml(maxTokens) {
+  return [
+    "name: Sift Prompt Token Budget",
+    "on: [pull_request]",
+    "jobs:",
+    "  sift-budget:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    `      MAX_TOKENS: "${maxTokens}"`,
+    "      SIFT_URL: ${{ secrets.SIFT_URL }}",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "      - name: Enforce prompt token budget",
+    "        run: |",
+    '          report=$(curl -fsSL -X POST "$SIFT_URL/api/scan-repo" \\',
+    '            -H "Content-Type: application/json" \\',
+    '            -d "{\\"repo_url\\":\\"https://github.com/$GITHUB_REPOSITORY\\"}")',
+    '          over=$(echo "$report" | jq --argjson max "$MAX_TOKENS" \'[.findings[] | select(.original_tokens > $max)] | length\')',
+    '          echo "Prompts exceeding $MAX_TOKENS tokens: $over"',
+    '          test "$over" -eq 0',
+  ].join("\n");
+}
+
+function getSnippetData(kind) {
+  const tool = toolSelect.value || "direct-api";
+  const model = modelSelect.value || "gpt-4o";
+  const calls = Number(callsSlider.value || 50000);
+  const maxTokens = lastResult ? lastResult.optimized_tokens : 120;
+
+  if (kind === "sdk") {
+    return {
+      file: "audit.py",
+      hint: "Import sift directly inside your Python app or evaluation script.",
+      code: [
+        "from sift import optimize, scan",
+        "",
+        `res = optimize(system_prompt, tool="${tool}", model_preset="${model}", monthly_calls=${calls})`,
+        'print(res["tokens_saved"], res["recommended_model"])',
+        'assert res["constraints"]["score_pct"] == 100.0',
+        "",
+        'report = scan("./src")',
+        'print(report["totals"]["monthly_usd_saved"])',
+      ].join("\n"),
+    };
+  }
+  if (kind === "skill") {
+    return {
+      file: "skills/sift/SKILL.md",
+      hint: "Drop this skill file into Antigravity, Claude Code, or Cursor so your agent runs Sift before shipping prompts.",
+      code: [
+        "# Clone Sift and copy the skill into your agent's skills folder",
+        "git clone https://github.com/YashJha22/sift.git",
+        "cp -r sift/skills/sift ~/.gemini/antigravity/skills/",
+        "",
+        "# Or ask your agent directly:",
+        '# "Run python -m sift scan ./src --max-tokens ' + maxTokens + ' and fix any bloated prompts."',
+      ].join("\n"),
+    };
+  }
+  if (kind === "ci") {
+    return {
+      file: ".github/workflows/sift-budget.yml",
+      hint: `Fails any pull request that introduces a hardcoded prompt above ${maxTokens} tokens.`,
+      code: buildCiYaml(maxTokens),
+    };
+  }
+  return {
+    file: "terminal",
+    hint: "Runs locally with zero browser needed. Add --max-tokens to fail CI if a prompt exceeds your budget.",
+    code: [
+      "# Audit a single prompt from stdin",
+      `python -m sift audit --stdin \\`,
+      `  --tool ${tool} --model ${model} \\`,
+      `  --calls ${calls} < prompt.txt`,
+      "",
+      "# Scan a local folder or public GitHub repo",
+      `python -m sift scan ./src --max-tokens ${maxTokens}`,
+      "python -m sift scan https://github.com/langchain-ai/open-canvas --json",
+    ].join("\n"),
+  };
+}
+
+function renderSnippet() {
+  if (!snippetCodeEl || !snippetFileEl || !snippetHintEl) return;
+  const info = getSnippetData(activeSnippet);
+  snippetFileEl.textContent = info.file;
+  snippetCodeEl.textContent = info.code;
+  snippetHintEl.textContent = info.hint;
+}
+
+document.querySelectorAll(".snippet-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeSnippet = btn.dataset.snippet;
+    document.querySelectorAll(".snippet-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.snippet === activeSnippet);
+    });
+    renderSnippet();
+  });
+});
+
+if (snippetCopyBtn) {
+  snippetCopyBtn.addEventListener("click", async () => {
+    const text = snippetCodeEl ? snippetCodeEl.textContent : "";
+    try {
+      await navigator.clipboard.writeText(text);
+      snippetCopyBtn.textContent = "Copied";
+      snippetCopyBtn.classList.add("is-copied");
+    } catch {
+      snippetCopyBtn.textContent = "Copy blocked";
+    }
+    setTimeout(() => {
+      snippetCopyBtn.textContent = "Copy";
+      snippetCopyBtn.classList.remove("is-copied");
+    }, 1400);
+  });
+}
+
+[toolSelect, modelSelect, callsSlider].forEach((el) => {
+  if (el) el.addEventListener("input", renderSnippet);
+  if (el) el.addEventListener("change", renderSnippet);
+});
+renderSnippet();
