@@ -2,6 +2,7 @@ import ast
 import asyncio
 import os
 import re
+from pathlib import Path
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -117,44 +118,19 @@ def _prioritize_paths(tree_items: list[dict]) -> list[str]:
     return candidates[:MAX_FILES]
 
 
-async def scan_github_repo(
-    repo_url: str,
+SKIP_DIRS = {"node_modules", "dist", "build", ".venv", ".git", "__pycache__", "venv"}
+
+
+async def _build_report(
+    label: str,
+    files_scanned: int,
+    extracted: list[dict[str, str]],
     monthly_calls: int,
     model_preset: str,
     custom_price: float | None,
-    tool: str = "direct-api",
+    tool: str,
 ) -> dict:
-    owner, repo = parse_github_repo(repo_url)
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "sift-scanner"}
-    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
-    if gh_token:
-        headers["Authorization"] = f"Bearer {gh_token}"
-
     sem = asyncio.Semaphore(4)
-
-    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
-        tree_resp = await client.get(
-            f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
-        )
-        if tree_resp.status_code == 404:
-            raise ValueError("Repository not found or is private.")
-        if tree_resp.status_code in (403, 429):
-            raise ValueError("GitHub API rate limit reached. Set GITHUB_TOKEN or try again shortly.")
-        tree_resp.raise_for_status()
-        paths = _prioritize_paths(tree_resp.json().get("tree", []))
-
-        async def fetch_file(path: str) -> list[dict[str, str]]:
-            encoded = quote(path, safe="/")
-            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{encoded}"
-            async with sem:
-                resp = await client.get(raw_url)
-                if resp.status_code != 200:
-                    return []
-                return extract_prompts_from_source(path, resp.text)
-
-        batches = await asyncio.gather(*(fetch_file(p) for p in paths))
-
-    extracted = [item for batch in batches for item in batch][:15]
     price = resolve_price(model_preset, custom_price)
 
     async def audit_item(item: dict[str, str]) -> dict:
@@ -196,8 +172,8 @@ async def scan_github_repo(
     total_saved = max(0, total_orig - total_opt)
 
     return {
-        "repo": f"{owner}/{repo}",
-        "files_scanned": len(paths),
+        "repo": label,
+        "files_scanned": files_scanned,
         "prompts_found": len(findings),
         "totals": {
             "original_tokens": total_orig,
@@ -211,3 +187,92 @@ async def scan_github_repo(
         },
         "findings": list(findings),
     }
+
+
+async def scan_local_path(
+    target: str | Path,
+    monthly_calls: int = 50_000,
+    model_preset: str = "gpt-4o",
+    custom_price: float | None = None,
+    tool: str = "direct-api",
+    max_files: int = 50,
+) -> dict:
+    root = Path(target).resolve()
+    if not root.exists():
+        raise ValueError(f"Path not found: {target}")
+
+    if root.is_file():
+        files = [root] if root.suffix in SOURCE_EXTS else []
+        base = root.parent
+    else:
+        files = []
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.suffix not in SOURCE_EXTS:
+                continue
+            if any(part in SKIP_DIRS for part in path.parts):
+                continue
+            low = path.name.lower()
+            if low.startswith("test_") or ".test." in low or ".spec." in low:
+                continue
+            if path.stat().st_size > MAX_FILE_BYTES:
+                continue
+            files.append(path)
+            if len(files) >= max_files:
+                break
+        base = root
+
+    extracted: list[dict[str, str]] = []
+    for path in files:
+        rel = str(path.relative_to(base))
+        try:
+            content = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        extracted.extend(extract_prompts_from_source(rel, content))
+
+    return await _build_report(
+        str(root.name), len(files), extracted[:30], monthly_calls, model_preset, custom_price, tool
+    )
+
+
+async def scan_github_repo(
+    repo_url: str,
+    monthly_calls: int,
+    model_preset: str,
+    custom_price: float | None,
+    tool: str = "direct-api",
+) -> dict:
+    owner, repo = parse_github_repo(repo_url)
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "sift-scanner"}
+    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
+    if gh_token:
+        headers["Authorization"] = f"Bearer {gh_token}"
+
+    sem = asyncio.Semaphore(4)
+
+    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
+        tree_resp = await client.get(
+            f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
+        )
+        if tree_resp.status_code == 404:
+            raise ValueError("Repository not found or is private.")
+        if tree_resp.status_code in (403, 429):
+            raise ValueError("GitHub API rate limit reached. Set GITHUB_TOKEN or try again shortly.")
+        tree_resp.raise_for_status()
+        paths = _prioritize_paths(tree_resp.json().get("tree", []))
+
+        async def fetch_file(path: str) -> list[dict[str, str]]:
+            encoded = quote(path, safe="/")
+            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{encoded}"
+            async with sem:
+                resp = await client.get(raw_url)
+                if resp.status_code != 200:
+                    return []
+                return extract_prompts_from_source(path, resp.text)
+
+        batches = await asyncio.gather(*(fetch_file(p) for p in paths))
+
+    extracted = [item for batch in batches for item in batch][:15]
+    return await _build_report(
+        f"{owner}/{repo}", len(paths), extracted, monthly_calls, model_preset, custom_price, tool
+    )
