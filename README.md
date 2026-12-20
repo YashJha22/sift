@@ -8,6 +8,24 @@ Most *Rethinking Waste* tools sort physical trash. Sift targets invisible **AI c
 2. Drag the **Calls per month** slider to watch spend, energy (`Wh`/`kWh`), CO2, and smartphone-charge equivalents recalculate live, then click **Test both prompts** to verify parity.
 3. Open **Scan repo** to audit hardcoded prompts in any public GitHub repository, or click **Copy CI gate YAML** to enforce token budgets in GitHub Actions.
 
+## Use as a CLI & Python SDK (No Web UI Needed)
+
+```bash
+# Audit a single prompt and fail CI if over budget
+python -m sift audit "You are a helpful AI assistant. Please kindly return ONLY valid JSON." --max-tokens 120
+
+# Scan a local codebase (or any public GitHub repo URL)
+python -m sift scan ./src --max-tokens 120
+python -m sift scan https://github.com/langchain-ai/open-canvas --json
+```
+
+```python
+from sift import optimize
+
+res = optimize(system_prompt, tool="claude-code", monthly_calls=100_000)
+print(res["optimized_prompt"], res["tokens_saved"], res["recommended_model"])
+```
+
 ## What It Does
 
 - **Prompt audit & markup (`POST /api/optimize`):** Counts tokens with `tiktoken` (`cl100k_base`), strips filler via Gemini 2.5 Flash (or deterministic offline rules), renders a proofreader diff with protected-rule checks, and logs runs to SQLite.
