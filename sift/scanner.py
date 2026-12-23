@@ -107,11 +107,23 @@ def _extract_yaml_prompts(path: str, content: str) -> list[dict[str, str]]:
     return found
 
 
+def _dedupe_extracted(items: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, str]] = []
+    for item in items:
+        key = (item["file"], item["prompt"].strip())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
 def extract_prompts_from_source(path: str, content: str) -> list[dict[str, str]]:
     if path.endswith(".py"):
-        return _extract_python_prompts(path, content)
+        return _dedupe_extracted(_extract_python_prompts(path, content))
     if path.endswith((".yaml", ".yml")):
-        return _extract_yaml_prompts(path, content)
+        return _dedupe_extracted(_extract_yaml_prompts(path, content))
 
     stripped = _JS_COMMENT_RE.sub("", content)
     found: list[dict[str, str]] = []
@@ -119,7 +131,7 @@ def extract_prompts_from_source(path: str, content: str) -> list[dict[str, str]]
         body = (m.group(2) or m.group(3) or m.group(4) or "").strip()
         if len(body) >= 40:
             found.append({"file": path, "symbol": m.group(1), "prompt": body})
-    return found
+    return _dedupe_extracted(found)
 
 
 def _prioritize_paths(tree_items: list[dict]) -> list[str]:

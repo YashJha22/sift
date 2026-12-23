@@ -38,3 +38,13 @@ short_prompt: "Too short"
     assert len(found) == 1
     assert found[0]["symbol"] == "system_prompt"
     assert "support ticket" in found[0]["prompt"]
+
+
+def test_extract_prompts_deduplicates_identical_bodies():
+    src = '''
+SYSTEM_PROMPT = """You are a helpful assistant. Please classify this ticket into JSON."""
+ALT_SYSTEM_PROMPT = """You are a helpful assistant. Please classify this ticket into JSON."""
+'''
+    found = extract_prompts_from_source("agent.py", src)
+    assert len(found) == 1
+    assert found[0]["symbol"] == "SYSTEM_PROMPT"
