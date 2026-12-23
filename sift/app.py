@@ -354,6 +354,29 @@ async def history_endpoint(
     })
 
 
+@app.get("/api/history/{run_id}")
+async def get_run(run_id: int, db: Session = Depends(get_db)) -> JSONResponse:
+    run = db.get(OptimizationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return JSONResponse({
+        "id": run.id,
+        "created_at": run.created_at.isoformat(),
+        "original_prompt": run.original_prompt,
+        "optimized_prompt": run.optimized_prompt,
+        "original_tokens": run.original_tokens,
+        "optimized_tokens": run.optimized_tokens,
+        "tokens_saved": run.tokens_saved,
+        "monthly_calls": run.monthly_calls,
+        "monthly_usd_saved": run.monthly_usd_saved,
+        "monthly_wh_saved": run.monthly_wh_saved,
+        "monthly_co2_saved_g": run.monthly_co2_saved_g,
+        "preservation_pct": run.preservation_pct,
+        "recommended_model": run.recommended_model,
+        "notes": run.notes,
+    })
+
+
 @app.delete("/api/history/{run_id}")
 async def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict[str, int]:
     run = db.get(OptimizationRun, run_id)

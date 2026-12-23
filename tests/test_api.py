@@ -145,3 +145,28 @@ def test_history_pagination_and_search(monkeypatch):
         for run_id in ids:
             client.delete(f"/api/history/{run_id}")
         _rate_buckets.clear()
+
+
+def test_get_single_history_run_and_404(monkeypatch):
+    _rate_buckets.clear()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    resp = client.post(
+        "/api/optimize",
+        json={"prompt": "Please kindly return valid JSON with key status."},
+    )
+    assert resp.status_code == 200
+    run_id = resp.json()["id"]
+    try:
+        detail = client.get(f"/api/history/{run_id}")
+        assert detail.status_code == 200
+        body = detail.json()
+        assert body["id"] == run_id
+        assert "original_prompt" in body
+        assert "optimized_prompt" in body
+        assert "created_at" in body
+
+        missing = client.get("/api/history/99999999")
+        assert missing.status_code == 404
+    finally:
+        client.delete(f"/api/history/{run_id}")
+        _rate_buckets.clear()
