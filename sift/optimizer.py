@@ -201,6 +201,23 @@ def compute_savings(tokens_saved: int, monthly_calls: int, price_per_1m: float) 
     return Savings(usd=usd, wh=wh, co2_g=co2_g)
 
 
+def score_prompt_waste(original_tokens: int, optimized_tokens: int) -> dict[str, object]:
+    """Rate prompt efficiency from A (lean) to D (heavy waste)."""
+    if original_tokens <= 0:
+        return {"grade": "A", "waste_pct": 0.0, "label": "lean"}
+    saved = max(0, original_tokens - optimized_tokens)
+    waste_pct = round((saved / original_tokens) * 100.0, 1)
+    if waste_pct < 10.0:
+        grade, label = "A", "lean"
+    elif waste_pct < 25.0:
+        grade, label = "B", "minor-bloat"
+    elif waste_pct < 45.0:
+        grade, label = "C", "moderate-waste"
+    else:
+        grade, label = "D", "heavy-waste"
+    return {"grade": grade, "waste_pct": waste_pct, "label": label}
+
+
 def compute_routed_savings(
     orig_tokens: int,
     opt_tokens: int,

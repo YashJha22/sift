@@ -7,6 +7,7 @@ from sift.optimizer import (
     extract_constraints,
     resolve_price,
     rule_based_compress,
+    score_prompt_waste,
     verify_constraints,
 )
 
@@ -143,3 +144,14 @@ def test_rule_based_compress_tightens_wordy_connectives():
     assert "if a ticket is urgent" in compressed
     assert "to triage now" in compressed
     assert "due to the fact that" not in compressed.lower()
+
+
+def test_score_prompt_waste_grades():
+    assert score_prompt_waste(0, 0)["grade"] == "A"
+    assert score_prompt_waste(100, 95)["grade"] == "A"
+    assert score_prompt_waste(100, 80)["grade"] == "B"
+    assert score_prompt_waste(100, 65)["grade"] == "C"
+    heavy = score_prompt_waste(100, 40)
+    assert heavy["grade"] == "D"
+    assert heavy["waste_pct"] == 60.0
+    assert heavy["label"] == "heavy-waste"
