@@ -45,6 +45,7 @@ TOOL_MODELS: dict[str, dict[str, str]] = {
 # Conservative datacenter estimates: ~0.35 Wh / 1k tokens, ~400 g CO2e / kWh global grid avg.
 WH_PER_1K_TOKENS = 0.35
 CO2_GRAMS_PER_WH = 0.40
+WH_PER_PHONE_CHARGE = 12.0
 
 SYSTEM_PROMPT = """Compress the user's LLM prompt without dropping intent, schema keys, enum values, or numeric limits.
 Remove polite filler and repetition. Recommend the smallest reliable model tier.
@@ -199,6 +200,17 @@ def compute_savings(tokens_saved: int, monthly_calls: int, price_per_1m: float) 
     wh = round((total / 1_000) * WH_PER_1K_TOKENS, 2)
     co2_g = round(wh * CO2_GRAMS_PER_WH, 1)
     return Savings(usd=usd, wh=wh, co2_g=co2_g)
+
+
+def compute_annual_impact(savings: Savings) -> dict[str, float]:
+    """Project monthly savings over a year with phone-charge equivalents."""
+    annual_wh = round(savings.wh * 12, 2)
+    return {
+        "annual_usd": round(savings.usd * 12, 2),
+        "annual_kwh": round(annual_wh / 1000.0, 3),
+        "annual_co2_kg": round((savings.co2_g * 12) / 1000.0, 2),
+        "phone_charges": round(annual_wh / WH_PER_PHONE_CHARGE, 1),
+    }
 
 
 def score_prompt_waste(original_tokens: int, optimized_tokens: int) -> dict[str, object]:

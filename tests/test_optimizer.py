@@ -1,6 +1,7 @@
 from sift.optimizer import (
     build_word_diff,
     classify_task_and_model,
+    compute_annual_impact,
     compute_routed_savings,
     compute_savings,
     count_tokens,
@@ -155,3 +156,12 @@ def test_score_prompt_waste_grades():
     assert heavy["grade"] == "D"
     assert heavy["waste_pct"] == 60.0
     assert heavy["label"] == "heavy-waste"
+
+
+def test_compute_annual_impact():
+    est = compute_savings(tokens_saved=100, monthly_calls=100_000, price_per_1m=2.50)
+    impact = compute_annual_impact(est)
+    assert impact["annual_usd"] == 300.0
+    assert impact["annual_kwh"] == 42.0
+    assert impact["annual_co2_kg"] == 16.8
+    assert impact["phone_charges"] == 3500.0
