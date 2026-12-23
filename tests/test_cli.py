@@ -65,3 +65,17 @@ def test_cli_max_waste_pct_gate(tmp_path, monkeypatch):
     (tmp_path / "prompts.py").write_text(f'SUPPORT_PROMPT = """{BLOATED}"""\n', encoding="utf-8")
     assert main(["scan", str(tmp_path), "--max-waste-pct", "5"]) == 1
     assert main(["scan", str(tmp_path), "--max-waste-pct", "99"]) == 0
+
+
+def test_cli_markdown_output(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert main(["audit", BLOATED, "--markdown"]) == 0
+    audit_md = capsys.readouterr().out
+    assert "### Sift Prompt Audit" in audit_md
+    assert "| Monthly Savings |" in audit_md
+
+    (tmp_path / "prompts.py").write_text(f'SUPPORT_PROMPT = """{BLOATED}"""\n', encoding="utf-8")
+    assert main(["scan", str(tmp_path), "--markdown"]) == 0
+    scan_md = capsys.readouterr().out
+    assert "### Sift Scan:" in scan_md
+    assert "| `prompts.py::SUPPORT_PROMPT` |" in scan_md

@@ -27,6 +27,40 @@ def _print_scan(report: dict) -> None:
         print(f"  - {f['file']}::{f['symbol']}  {f['original_tokens']}->{f['optimized_tokens']} tok ({f['reduction_pct']}%)  [{f['recommended_model']}]")
 
 
+def _print_audit_markdown(res: dict) -> None:
+    c = res["constraints"]
+    total_rules = len(c["preserved"]) + len(c["missing"])
+    print("### Sift Prompt Audit")
+    print("")
+    print("| Metric | Value |")
+    print("| --- | --- |")
+    print(f"| Tokens | {res['original_tokens']} → {res['optimized_tokens']} ({res['reduction_pct']}% fewer, -{res['tokens_saved']}) |")
+    print(f"| Monthly Savings | ${res['monthly_usd_saved']:.2f} (${res['routed_monthly_usd_saved']:.2f} routed) |")
+    print(f"| Energy / CO2 | {res['monthly_wh_saved']:.1f} Wh / {res['monthly_co2_saved_g']:.1f} g CO2 |")
+    print(f"| Recommended Model | `{res['recommended_model']}` ({res['task_type']}) |")
+    print(f"| Rules Preserved | {len(c['preserved'])}/{total_rules} ({c['score_pct']}%) |")
+
+
+def _print_scan_markdown(report: dict) -> None:
+    t = report["totals"]
+    print(f"### Sift Scan: `{report['repo']}`")
+    print("")
+    print(
+        f"Scanned **{report['files_scanned']}** files, found **{report['prompts_found']}** prompts "
+        f"({t['original_tokens']} → {t['optimized_tokens']} tokens, **{t['reduction_pct']}%** fewer, "
+        f"**${t['monthly_usd_saved']:.2f}/mo** saved)."
+    )
+    if report["findings"]:
+        print("")
+        print("| Location | Tokens | Reduction | Model |")
+        print("| --- | --- | --- | --- |")
+        for f in report["findings"]:
+            print(
+                f"| `{f['file']}::{f['symbol']}` | {f['original_tokens']} → {f['optimized_tokens']} "
+                f"| {f['reduction_pct']}% | `{f['recommended_model']}` |"
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m sift", description="Audit LLM prompts and compute waste.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -39,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("--calls", type=int, default=50_000, help="Monthly call volume.")
     p_audit.add_argument("--max-tokens", type=int, default=None, help="Fail (exit 1) if original tokens exceed limit.")
     p_audit.add_argument("--max-waste-pct", type=float, default=None, help="Fail (exit 1) if reducible waste %% exceeds limit.")
+    p_audit.add_argument("--markdown", action="store_true", help="Output a Markdown summary table.")
     p_audit.add_argument("--json", action="store_true", help="Output JSON.")
 
     p_scan = sub.add_parser("scan", help="Scan a local path or public GitHub repo for hardcoded prompts.")
@@ -48,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--calls", type=int, default=50_000, help="Monthly call volume.")
     p_scan.add_argument("--max-tokens", type=int, default=None, help="Fail (exit 1) if any prompt exceeds limit.")
     p_scan.add_argument("--max-waste-pct", type=float, default=None, help="Fail (exit 1) if any prompt's waste %% exceeds limit.")
+    p_scan.add_argument("--markdown", action="store_true", help="Output a Markdown summary table.")
     p_scan.add_argument("--json", action="store_true", help="Output JSON.")
 
     args = parser.parse_args(argv)
@@ -60,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         res = optimize(text, tool=args.tool, monthly_calls=args.calls, model_preset=args.model)
         if args.json:
             print(json.dumps(res, indent=2))
+        elif args.markdown:
+            _print_audit_markdown(res)
         else:
             _print_audit(res)
         if args.max_tokens is not None and res["original_tokens"] > args.max_tokens:
@@ -81,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         print(json.dumps(report, indent=2))
+    elif args.markdown:
+        _print_scan_markdown(report)
     else:
         _print_scan(report)
 
