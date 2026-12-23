@@ -76,6 +76,13 @@ _FILLERS = [
     (r"\bensure that you\s+", ""),
     (r"\bi would (?:really )?appreciate(?: it)? if you (?:could )?", ""),
     (r"\bfeel free to\s+", ""),
+    (r"\bdue to the fact that\s+", "because "),
+    (r"\bat this point in time\b", "now"),
+    (r"\bfor the purpose of\s+", "to "),
+    (r"\bin the event that\s+", "if "),
+    (r"\ba large number of\s+", "many "),
+    (r"\bit should be noted that\s+", ""),
+    (r"\bkeep in mind that\s+", ""),
 ]
 
 # General greeting, praise, hype, and sign-off cues.

@@ -130,3 +130,16 @@ def test_rule_based_compress_deduplicates_sentences():
     assert compressed.count("Return ONLY valid JSON with key status.") == 1
     assert "Do not include markdown fences." in compressed
     assert "1 duplicate sentence(s)" in note
+
+
+def test_rule_based_compress_tightens_wordy_connectives():
+    prompt = (
+        "It should be noted that due to the fact that there are a large number of alerts, "
+        "in the event that a ticket is urgent, classify it for the purpose of triage at this point in time."
+    )
+    compressed, _, _ = rule_based_compress(prompt)
+    assert "because" in compressed
+    assert "many alerts" in compressed
+    assert "if a ticket is urgent" in compressed
+    assert "to triage now" in compressed
+    assert "due to the fact that" not in compressed.lower()
