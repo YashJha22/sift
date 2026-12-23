@@ -114,3 +114,34 @@ def test_seo_and_legal_routes():
     cfg = client.get("/api/config")
     assert cfg.status_code == 200
     assert "gpt-4o" in cfg.json()["pricing_usd_per_1m"]
+
+
+def test_history_pagination_and_search(monkeypatch):
+    _rate_buckets.clear()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    ids = []
+    try:
+        for marker in ("alpha_marker_x9", "beta_marker_y7"):
+            resp = client.post(
+                "/api/optimize",
+                json={"prompt": f"Please kindly summarize {marker} in valid JSON format."},
+            )
+            assert resp.status_code == 200
+            ids.append(resp.json()["id"])
+
+        filtered = client.get("/api/history", params={"q": "alpha_marker_x9", "limit": 5})
+        assert filtered.status_code == 200
+        runs = filtered.json()["runs"]
+        assert len(runs) == 1
+        assert "alpha_marker_x9" in runs[0]["optimized_prompt"]
+
+        paged = client.get("/api/history", params={"limit": 1, "offset": 0})
+        assert paged.status_code == 200
+        assert len(paged.json()["runs"]) == 1
+
+        bad = client.get("/api/history", params={"limit": 999})
+        assert bad.status_code == 422
+    finally:
+        for run_id in ids:
+            client.delete(f"/api/history/{run_id}")
+        _rate_buckets.clear()

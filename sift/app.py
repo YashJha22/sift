@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -308,7 +308,12 @@ async def scan_repo_endpoint(req: ScanRepoRequest, request: Request) -> JSONResp
 
 
 @app.get("/api/history")
-async def history_endpoint(db: Session = Depends(get_db)) -> JSONResponse:
+async def history_endpoint(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=100),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
     agg = db.query(
         func.count(OptimizationRun.id),
         func.coalesce(func.sum(OptimizationRun.tokens_saved), 0),
@@ -316,7 +321,14 @@ async def history_endpoint(db: Session = Depends(get_db)) -> JSONResponse:
         func.coalesce(func.sum(OptimizationRun.monthly_wh_saved), 0.0),
         func.coalesce(func.sum(OptimizationRun.monthly_co2_saved_g), 0.0),
     ).one()
-    runs = db.query(OptimizationRun).order_by(OptimizationRun.id.desc()).limit(25).all()
+    query = db.query(OptimizationRun)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.filter(
+            OptimizationRun.optimized_prompt.ilike(pattern)
+            | OptimizationRun.recommended_model.ilike(pattern)
+        )
+    runs = query.order_by(OptimizationRun.id.desc()).offset(offset).limit(limit).all()
     return JSONResponse({
         "totals": {
             "runs": int(agg[0]),
