@@ -17,10 +17,19 @@ from sift.optimizer import (
     verify_constraints,
 )
 
-SOURCE_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx")
+SOURCE_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx", ".yaml", ".yml")
 MAX_FILES = 15
 MAX_FILE_BYTES = 100_000
 _NAME_HINT = re.compile(r"(?i)(?:prompt|system|instruction)")
+
+_YAML_BLOCK_RE = re.compile(
+    r"(?im)^[ \t]*([a-z0-9_]*(?:prompt|system|instruction)[a-z0-9_]*)\s*:\s*[|>][-+]?\s*\n"
+    r"((?:[ \t]+.*\n?)+)"
+)
+_YAML_QUOTED_RE = re.compile(
+    r'(?im)^[ \t]*([a-z0-9_]*(?:prompt|system|instruction)[a-z0-9_]*)\s*:\s*'
+    r'(?:"([^"\n]{40,6000})"|\'([^\'\n]{40,6000})\')'
+)
 
 _JS_COMMENT_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
 _JS_PROMPT_RE = re.compile(
@@ -84,9 +93,25 @@ def _extract_python_prompts(path: str, content: str) -> list[dict[str, str]]:
     return found
 
 
+def _extract_yaml_prompts(path: str, content: str) -> list[dict[str, str]]:
+    found: list[dict[str, str]] = []
+    for m in _YAML_BLOCK_RE.finditer(content):
+        raw_lines = [ln.strip() for ln in m.group(2).splitlines() if ln.strip()]
+        body = "\n".join(raw_lines).strip()
+        if len(body) >= 40:
+            found.append({"file": path, "symbol": m.group(1), "prompt": body})
+    for m in _YAML_QUOTED_RE.finditer(content):
+        body = (m.group(2) or m.group(3) or "").strip()
+        if len(body) >= 40:
+            found.append({"file": path, "symbol": m.group(1), "prompt": body})
+    return found
+
+
 def extract_prompts_from_source(path: str, content: str) -> list[dict[str, str]]:
     if path.endswith(".py"):
         return _extract_python_prompts(path, content)
+    if path.endswith((".yaml", ".yml")):
+        return _extract_yaml_prompts(path, content)
 
     stripped = _JS_COMMENT_RE.sub("", content)
     found: list[dict[str, str]] = []

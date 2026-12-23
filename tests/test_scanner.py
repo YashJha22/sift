@@ -25,3 +25,16 @@ OTHER = "short"
     assert len(found) == 1
     assert found[0]["symbol"] == "SYSTEM_PROMPT"
     assert "classify" in found[0]["prompt"]
+
+
+def test_extract_prompts_from_yaml():
+    src = """
+system_prompt: |
+  You are a helpful AI assistant. Please kindly classify this support ticket
+  and return ONLY valid JSON with category and urgency.
+short_prompt: "Too short"
+"""
+    found = extract_prompts_from_source("prompts/triage.yaml", src)
+    assert len(found) == 1
+    assert found[0]["symbol"] == "system_prompt"
+    assert "support ticket" in found[0]["prompt"]
