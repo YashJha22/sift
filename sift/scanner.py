@@ -207,6 +207,7 @@ async def _build_report(
     total_orig = sum(f["original_tokens"] for f in findings)
     total_opt = sum(f["optimized_tokens"] for f in findings)
     total_saved = max(0, total_orig - total_opt)
+    largest = max(findings, key=lambda f: f["original_tokens"], default=None)
 
     return {
         "repo": label,
@@ -217,6 +218,8 @@ async def _build_report(
             "optimized_tokens": total_opt,
             "tokens_saved": total_saved,
             "reduction_pct": round((total_saved / total_orig) * 100.0, 1) if total_orig else 0.0,
+            "max_prompt_tokens": largest["original_tokens"] if largest else 0,
+            "largest_finding": f"{largest['file']}::{largest['symbol']}" if largest else None,
             "monthly_usd_saved": round(sum(f["monthly_usd_saved"] for f in findings), 2),
             "routed_monthly_usd_saved": round(sum(f["routed_monthly_usd_saved"] for f in findings), 2),
             "monthly_wh_saved": round(sum(f["monthly_wh_saved"] for f in findings), 2),
