@@ -55,3 +55,13 @@ def test_cli_scan_local_budget_gate(tmp_path, capsys, monkeypatch):
 
     rc_fail = main(["scan", str(tmp_path), "--max-tokens", "10"])
     assert rc_fail == 1
+
+
+def test_cli_max_waste_pct_gate(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert main(["audit", BLOATED, "--max-waste-pct", "5"]) == 1
+    assert main(["audit", BLOATED, "--max-waste-pct", "99"]) == 0
+
+    (tmp_path / "prompts.py").write_text(f'SUPPORT_PROMPT = """{BLOATED}"""\n', encoding="utf-8")
+    assert main(["scan", str(tmp_path), "--max-waste-pct", "5"]) == 1
+    assert main(["scan", str(tmp_path), "--max-waste-pct", "99"]) == 0

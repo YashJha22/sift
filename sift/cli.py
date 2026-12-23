@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("--model", default="gpt-4o", help="Current model preset.")
     p_audit.add_argument("--calls", type=int, default=50_000, help="Monthly call volume.")
     p_audit.add_argument("--max-tokens", type=int, default=None, help="Fail (exit 1) if original tokens exceed limit.")
+    p_audit.add_argument("--max-waste-pct", type=float, default=None, help="Fail (exit 1) if reducible waste %% exceeds limit.")
     p_audit.add_argument("--json", action="store_true", help="Output JSON.")
 
     p_scan = sub.add_parser("scan", help="Scan a local path or public GitHub repo for hardcoded prompts.")
@@ -46,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--model", default="gpt-4o", help="Current model preset.")
     p_scan.add_argument("--calls", type=int, default=50_000, help="Monthly call volume.")
     p_scan.add_argument("--max-tokens", type=int, default=None, help="Fail (exit 1) if any prompt exceeds limit.")
+    p_scan.add_argument("--max-waste-pct", type=float, default=None, help="Fail (exit 1) if any prompt's waste %% exceeds limit.")
     p_scan.add_argument("--json", action="store_true", help="Output JSON.")
 
     args = parser.parse_args(argv)
@@ -62,6 +64,12 @@ def main(argv: list[str] | None = None) -> int:
             _print_audit(res)
         if args.max_tokens is not None and res["original_tokens"] > args.max_tokens:
             print(f"\nFAIL: prompt has {res['original_tokens']} tokens (limit: {args.max_tokens}).", file=sys.stderr)
+            return 1
+        if args.max_waste_pct is not None and res["reduction_pct"] > args.max_waste_pct:
+            print(
+                f"\nFAIL: prompt waste is {res['reduction_pct']}% (limit: {args.max_waste_pct}%).",
+                file=sys.stderr,
+            )
             return 1
         return 0
 
@@ -80,6 +88,11 @@ def main(argv: list[str] | None = None) -> int:
         over = [f for f in report["findings"] if f["original_tokens"] > args.max_tokens]
         if over:
             print(f"\nFAIL: {len(over)} prompt(s) exceed {args.max_tokens} tokens.", file=sys.stderr)
+            return 1
+    if args.max_waste_pct is not None:
+        wasteful = [f for f in report["findings"] if f["reduction_pct"] > args.max_waste_pct]
+        if wasteful:
+            print(f"\nFAIL: {len(wasteful)} prompt(s) exceed {args.max_waste_pct}% waste.", file=sys.stderr)
             return 1
     return 0
 
