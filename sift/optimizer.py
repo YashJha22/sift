@@ -276,7 +276,9 @@ def build_word_diff(original: str, optimized: str) -> list[dict[str, str]]:
 
 def rule_based_compress(prompt: str, tool: str = "direct-api") -> tuple[str, str, str]:
     kept_lines: list[str] = []
+    seen_sentences: set[str] = set()
     dropped_sentences = 0
+    duplicate_sentences = 0
     filler_hits = 0
 
     for raw_line in prompt.splitlines():
@@ -299,15 +301,23 @@ def rule_based_compress(prompt: str, tool: str = "direct-api") -> tuple[str, str
                 filler_hits += n
             cleaned = re.sub(r"[ \t]+", " ", cleaned)
             cleaned = re.sub(r"\s+([.,;:?])", r"\1", cleaned).strip()
-            if cleaned:
-                kept_sents.append(cleaned)
+            if not cleaned:
+                continue
+            norm = re.sub(r"\s+", " ", cleaned.lower()).rstrip(".!?")
+            if len(norm) >= 12 and norm in seen_sentences:
+                duplicate_sentences += 1
+                continue
+            if len(norm) >= 12:
+                seen_sentences.add(norm)
+            kept_sents.append(cleaned)
         if kept_sents:
             kept_lines.append(" ".join(kept_sents))
 
     out = "\n".join(kept_lines).strip() or prompt.strip()
     advice = classify_task_and_model(out, tool)
     note = (
-        f"Offline mode: removed {dropped_sentences} filler sentence(s) and {filler_hits} verbose phrase(s)."
+        f"Offline mode: removed {dropped_sentences} filler sentence(s), "
+        f"{duplicate_sentences} duplicate sentence(s), and {filler_hits} verbose phrase(s)."
     )
     return out, advice.recommended_model, note
 

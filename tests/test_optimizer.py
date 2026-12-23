@@ -118,3 +118,15 @@ def test_compute_routed_savings():
     # 100->70 tokens, 1M calls, $2.50 -> $0.15
     saved = compute_routed_savings(100, 70, 1_000_000, 2.50, 0.15)
     assert saved == 239.5
+
+
+def test_rule_based_compress_deduplicates_sentences():
+    prompt = (
+        "Return ONLY valid JSON with key status. "
+        "Return ONLY valid JSON with key status. "
+        "Do not include markdown fences."
+    )
+    compressed, _, note = rule_based_compress(prompt)
+    assert compressed.count("Return ONLY valid JSON with key status.") == 1
+    assert "Do not include markdown fences." in compressed
+    assert "1 duplicate sentence(s)" in note
