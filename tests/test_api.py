@@ -215,3 +215,16 @@ def test_extra_fields_rejected_and_xff_spoof_blocked(monkeypatch):
         for run_id in ids:
             client.delete(f"/api/history/{run_id}")
         _rate_buckets.clear()
+
+
+def test_security_headers_and_api_no_store():
+    home = client.get("/", headers={"x-forwarded-proto": "https"})
+    assert home.status_code == 200
+    assert home.headers["cross-origin-opener-policy"] == "same-origin"
+    assert home.headers["cross-origin-resource-policy"] == "same-origin"
+    assert home.headers["x-permitted-cross-domain-policies"] == "none"
+    assert "max-age=31536000" in home.headers["strict-transport-security"]
+
+    cfg = client.get("/api/config")
+    assert cfg.status_code == 200
+    assert cfg.headers["cache-control"] == "no-store"
