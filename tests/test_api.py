@@ -170,3 +170,39 @@ def test_get_single_history_run_and_404(monkeypatch):
     finally:
         client.delete(f"/api/history/{run_id}")
         _rate_buckets.clear()
+
+
+def test_extra_fields_rejected_and_xff_spoof_blocked(monkeypatch):
+    _rate_buckets.clear()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    extra_resp = client.post(
+        "/api/optimize",
+        json={"prompt": "Please kindly return valid JSON.", "unexpected_field": True},
+    )
+    assert extra_resp.status_code == 422
+
+    ids = []
+    try:
+        # Rotating the leftmost X-Forwarded-For IP while the rightmost proxy-appended IP
+        # stays constant must still hit the 20-request rate limit.
+        for i in range(20):
+            r = client.post(
+                "/api/optimize",
+                headers={"x-forwarded-for": f"10.0.0.{i}, 198.51.100.42"},
+                json={"prompt": "Please kindly return valid JSON with key ok."},
+            )
+            assert r.status_code == 200
+            ids.append(r.json()["id"])
+
+        blocked = client.post(
+            "/api/optimize",
+            headers={"x-forwarded-for": "10.0.0.99, 198.51.100.42"},
+            json={"prompt": "Please kindly return valid JSON with key ok."},
+        )
+        assert blocked.status_code == 429
+        assert blocked.headers.get("retry-after") == "60"
+    finally:
+        for run_id in ids:
+            client.delete(f"/api/history/{run_id}")
+        _rate_buckets.clear()
