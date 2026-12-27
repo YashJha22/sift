@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import os
 import time
@@ -26,6 +27,7 @@ RATE_LIMIT_MAX = int(os.getenv("SIFT_MCP_RATE_LIMIT", "60"))
 RATE_LIMIT_WINDOW_S = 60.0
 
 _call_timestamps: deque[float] = deque()
+logger = logging.getLogger(__name__)
 
 mcp = FastMCP(
     "sift",
@@ -99,6 +101,7 @@ async def optimize_prompt(
         raise ValueError(f"Prompt must be at least {MIN_PROMPT_CHARS} characters.")
     if len(text) > MAX_PROMPT_CHARS:
         raise ValueError(f"Prompt exceeds maximum length of {MAX_PROMPT_CHARS} characters.")
+    logger.info("mcp.optimize_prompt tool=%s model=%s chars=%d", tool, model_preset, len(text))
     return await _optimize_async(
         text,
         tool=tool,
@@ -123,6 +126,7 @@ async def scan_local(
     if not (1 <= max_files <= MAX_SCAN_FILES):
         raise ValueError(f"max_files must be between 1 and {MAX_SCAN_FILES}.")
     safe_path = _resolve_confined_path(path)
+    logger.info("mcp.scan_local tool=%s model=%s max_files=%d", tool, model_preset, max_files)
     return await scan_local_path(
         safe_path,
         monthly_calls=monthly_calls,
@@ -148,6 +152,7 @@ async def scan_github(
     if len(url) < 15 or len(url) > MAX_REPO_URL_CHARS:
         raise ValueError(f"repo_url must be between 15 and {MAX_REPO_URL_CHARS} characters.")
     parse_github_repo(url)
+    logger.info("mcp.scan_github tool=%s model=%s url=%s", tool, model_preset, url)
     return await scan_github_repo(
         url,
         monthly_calls=monthly_calls,
