@@ -951,10 +951,12 @@ if (heroForm && !reducedMotion) {
       float nightFactor = 1.0 - smoothstep(-0.18, 0.16, ndl);
       float diffuse = max(ndl, 0.0);
 
-      // Independent drifting translucent cloud layer (moves faster than continents)
-      float cloudLon = lon + u_rot * 0.24;
-      float clouds = fbm(vec2(cloudLon * 3.2, lat * 4.8));
-      clouds = smoothstep(0.50, 0.80, clouds) * (0.48 - u_evo * 0.12);
+      // Independent drifting translucent cloud layer (seamless 3D sphere coords, zero seam or snap)
+      float cAngle = u_rot * 0.24;
+      float cc = cos(cAngle), cs = sin(cAngle);
+      vec3 nc = vec3(nt.x * cc + nt.z * cs, nt.y, -nt.x * cs + nt.z * cc);
+      float clouds = fbm(vec2(nc.x * 2.6 + nc.z * 1.4, nc.y * 3.1 - nc.z * 1.2) + vec2(3.7, 1.9));
+      clouds = smoothstep(0.48, 0.78, clouds) * (0.48 - u_evo * 0.12);
 
       vec3 dayCol = mix(surf, vec3(0.95, 0.97, 0.99), clouds * 0.72) * (0.10 + 0.96 * diffuse) + vec3(0.95, 0.97, 1.0) * spec;
 
@@ -1048,10 +1050,17 @@ if (heroForm && !reducedMotion) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  // Full 360-degree turn = 16 seconds of 100-year evolution (1926 -> 2026 -> restored)
-  const TURN_S = 16;
+  // Continuous, never-resetting orbital rotation + smooth 24s breathing evolution cycle
+  const TURN_S = 22;   // 1 full Earth revolution = 22s (unbounded, never wraps/snaps!)
+  const CYCLE_S = 24;  // Full 1926 -> 2026 -> restored breathing cycle
   let elapsed = 0;
   let lastTs = performance.now();
+  let lastPillText = "";
+
+  function smootherstep(x) {
+    const t = Math.max(0, Math.min(1, x));
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
 
   function loop(now) {
     requestAnimationFrame(loop);
@@ -1063,27 +1072,46 @@ if (heroForm && !reducedMotion) {
     lastTs = now;
     elapsed += dt;
 
-    const p = (elapsed % TURN_S) / TURN_S; // 0..1 across one 360-deg revolution
-    const rot = p * Math.PI * 2;
-    // 0..0.08: pure lush green (1926), 0.08..0.76: 100 years of deforestation & cities, 0.76..1.0: restore to green
+    // Continuous unbounded rotation so Earth, Mercury, Jupiter, clouds & nebula NEVER snap
+    const rot = (elapsed / TURN_S) * Math.PI * 2;
+
+    // Smooth 4-phase cycle with zero sudden jump:
+    // 0.00..0.12: hold pristine 1926 green
+    // 0.12..0.58: smooth quintic rise 1926 -> 2026
+    // 0.58..0.72: hold peak 2026 compute load
+    // 0.72..1.00: gentle quintic restoration back to green
+    const p = (elapsed % CYCLE_S) / CYCLE_S;
     let evo = 0;
-    if (p < 0.08) {
+    let restoring = false;
+    if (p < 0.12) {
       evo = 0;
-    } else if (p < 0.76) {
-      evo = (p - 0.08) / 0.68;
+    } else if (p < 0.58) {
+      evo = smootherstep((p - 0.12) / 0.46);
+    } else if (p < 0.72) {
+      evo = 1;
     } else {
-      evo = 1 - (p - 0.76) / 0.24;
+      restoring = true;
+      evo = 1 - smootherstep((p - 0.72) / 0.28);
     }
-    evo = evo * evo * (3 - 2 * evo); // smoothstep
 
     if (eraPill) {
-      const year = Math.round(1926 + evo * 100);
-      const label = evo < 0.22
-        ? "Pristine Green Earth"
-        : evo < 0.62
-          ? "Deforestation & Urban Growth"
-          : "100 Years · Megacities & Compute Load";
-      eraPill.textContent = `${year} · ${label}`;
+      let nextText;
+      if (restoring && evo > 0.06) {
+        nextText = "Sifting Waste · Restoring Balance";
+      } else {
+        const year = Math.round(1926 + evo * 100);
+        const label = evo < 0.22
+          ? "Pristine Green Earth"
+          : evo < 0.65
+            ? "Deforestation & Urban Growth"
+            : "Megacities & AI Compute Load";
+        nextText = `${year} · ${label}`;
+      }
+      if (nextText !== lastPillText) {
+        eraPill.textContent = nextText;
+        lastPillText = nextText;
+      }
+      eraPill.classList.toggle("is-restoring", restoring && evo > 0.06);
     }
 
     render(rot, evo);

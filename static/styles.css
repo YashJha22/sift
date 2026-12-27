@@ -116,6 +116,13 @@ body {
   letter-spacing: 0.04em;
   color: rgba(244, 247, 242, 0.86);
   pointer-events: none;
+  transition: border-color 0.6s ease, color 0.6s ease, background 0.6s ease;
+}
+
+.earth-era-pill.is-restoring {
+  border-color: rgba(110, 231, 183, 0.36);
+  color: rgba(209, 250, 229, 0.94);
+  background: rgba(10, 28, 24, 0.76);
 }
 
 .hero-brand {
