@@ -10,9 +10,10 @@ from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -39,7 +40,18 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Sift", version="0.1.0", lifespan=lifespan)
+_is_prod = os.getenv("SIFT_ENV", "").strip().lower() == "production"
+app = FastAPI(
+    title="Sift",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+)
+
+_allowed_hosts = [h.strip() for h in os.getenv("SIFT_ALLOWED_HOSTS", "").split(",") if h.strip()]
+if _allowed_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 SEO_DIR = Path(__file__).resolve().parent.parent / "seo"
@@ -65,8 +77,8 @@ async def add_security_headers(request: Request, call_next):
 
 
 def enforce_rate_limit(request: Request) -> None:
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    ip = forwarded or (request.client.host if request.client else "unknown")
+    forwarded_parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    ip = forwarded_parts[-1] if forwarded_parts else (request.client.host if request.client else "unknown")
     now = time.monotonic()
     cutoff = now - RATE_LIMIT_WINDOW_S
 
@@ -76,7 +88,11 @@ def enforce_rate_limit(request: Request) -> None:
     recent = [t for t in _rate_buckets[ip] if t > cutoff]
     if len(recent) >= RATE_LIMIT_MAX:
         _rate_buckets[ip] = recent
-        raise HTTPException(status_code=429, detail="Rate limit exceeded. Try again shortly.")
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. Try again shortly.",
+            headers={"Retry-After": str(int(RATE_LIMIT_WINDOW_S))},
+        )
     recent.append(now)
     _rate_buckets[ip] = recent
 
@@ -90,6 +106,7 @@ def safe_csv_cell(value: object) -> object:
 
 
 class OptimizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     prompt: str = Field(..., min_length=10, max_length=25_000)
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
     tool: str = Field(default="direct-api")
@@ -125,6 +142,7 @@ class ModelAdviceOut(BaseModel):
 
 
 class ScanRepoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     repo_url: str = Field(..., min_length=15, max_length=300)
     monthly_calls: int = Field(default=50_000, ge=1, le=100_000_000)
     tool: str = Field(default="direct-api")
@@ -133,6 +151,7 @@ class ScanRepoRequest(BaseModel):
 
 
 class VerifyParityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     original_prompt: str = Field(..., min_length=10, max_length=25_000)
     optimized_prompt: str = Field(..., min_length=5, max_length=25_000)
     sample_input: str = Field(..., min_length=2, max_length=4_000)
@@ -170,7 +189,12 @@ def get_db():
 async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 404 and not request.url.path.startswith("/api/"):
         return FileResponse(STATIC_DIR / "404.html", status_code=404)
-    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, _exc: Exception):
+    return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
 
 @app.get("/health")
