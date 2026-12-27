@@ -157,7 +157,9 @@ let lastResult = null;
 
 function switchSubtab(target) {
   document.querySelectorAll(".sub-tab").forEach((b) => {
-    b.classList.toggle("active", b.dataset.subtab === target);
+    const active = b.dataset.subtab === target;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
   });
   document.querySelectorAll(".subpanel").forEach((p) => {
     p.hidden = p.id !== `subpanel-${target}`;
@@ -194,7 +196,9 @@ function returnToLanding() {
 
 function switchTab(target, shouldScroll = false) {
   document.querySelectorAll(".nav-item").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === target);
+    const active = b.dataset.tab === target;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
   });
   document.querySelectorAll(".view").forEach((v) => {
     v.hidden = v.id !== `view-${target}`;
@@ -1217,7 +1221,9 @@ document.querySelectorAll(".snippet-tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     activeSnippet = btn.dataset.snippet;
     document.querySelectorAll(".snippet-tab").forEach((b) => {
-      b.classList.toggle("active", b.dataset.snippet === activeSnippet);
+      const active = b.dataset.snippet === activeSnippet;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
     });
     renderSnippet();
   });

@@ -8,8 +8,10 @@
   <meta property="og:title" content="Sift — LLM Prompt & Compute Waste Auditor" />
   <meta property="og:description" content="Cut wasted tokens from LLM prompts, verify output parity, and track real GPU energy and cost savings." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/static/hero-bg.jpg" />
+  <meta property="og:url" content="https://sift.onrender.com/" />
+  <meta property="og:image" content="https://sift.onrender.com/static/hero-bg.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://sift.onrender.com/" />
   <link rel="preload" href="/static/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
@@ -89,10 +91,10 @@
       </div>
 
       <nav class="topbar-pills" role="tablist" aria-label="Workspace mode">
-        <button class="nav-item active" data-tab="optimizer" type="button">Audit prompt</button>
-        <button class="nav-item" data-tab="scanner" type="button">Scan repo</button>
-        <button class="nav-item" data-tab="history" type="button">Ledger (<span id="tab-count">0</span>)</button>
-        <button class="nav-item" data-tab="integrate" type="button">Use in code</button>
+        <button class="nav-item active" data-tab="optimizer" type="button" role="tab" aria-selected="true">Audit prompt</button>
+        <button class="nav-item" data-tab="scanner" type="button" role="tab" aria-selected="false">Scan repo</button>
+        <button class="nav-item" data-tab="history" type="button" role="tab" aria-selected="false">Ledger (<span id="tab-count">0</span>)</button>
+        <button class="nav-item" data-tab="integrate" type="button" role="tab" aria-selected="false">Use in code</button>
       </nav>
 
       <div class="topbar-controls">
@@ -156,9 +158,9 @@
               <div class="response-head">
                 <div class="response-badge">S</div>
                 <div class="sub-tabs" role="tablist" aria-label="Result view">
-                  <button class="sub-tab active" data-subtab="diff" type="button">Red-pen diff</button>
-                  <button class="sub-tab" data-subtab="clean" type="button">Clean copy</button>
-                  <button class="sub-tab" data-subtab="parity" type="button">Verify parity</button>
+                  <button class="sub-tab active" data-subtab="diff" type="button" role="tab" aria-selected="true">Red-pen diff</button>
+                  <button class="sub-tab" data-subtab="clean" type="button" role="tab" aria-selected="false">Clean copy</button>
+                  <button class="sub-tab" data-subtab="parity" type="button" role="tab" aria-selected="false">Verify parity</button>
                 </div>
                 <span id="compare-orig-tok" class="col-tok"></span>
                 <span class="col-tok-arrow">→</span>
@@ -258,10 +260,10 @@
               <p class="section-sub">Run the same prompt check from a terminal, Python script, GitHub Action, or coding agent. Snippets update automatically with your current tool, model, call volume, and token budget.</p>
 
               <div class="snippet-tabs" role="tablist" aria-label="Integration method">
-                <button class="snippet-tab active" data-snippet="cli" type="button">CLI</button>
-                <button class="snippet-tab" data-snippet="sdk" type="button">Python SDK</button>
-                <button class="snippet-tab" data-snippet="skill" type="button">Agent Skill</button>
-                <button class="snippet-tab" data-snippet="ci" type="button">CI Gate</button>
+                <button class="snippet-tab active" data-snippet="cli" type="button" role="tab" aria-selected="true">CLI</button>
+                <button class="snippet-tab" data-snippet="sdk" type="button" role="tab" aria-selected="false">Python SDK</button>
+                <button class="snippet-tab" data-snippet="skill" type="button" role="tab" aria-selected="false">Agent Skill</button>
+                <button class="snippet-tab" data-snippet="ci" type="button" role="tab" aria-selected="false">CI Gate</button>
               </div>
 
               <div class="terminal-card">
