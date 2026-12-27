@@ -1,5 +1,7 @@
 import csv
+import hmac
 import io
+import os
 import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
@@ -309,11 +311,13 @@ async def scan_repo_endpoint(req: ScanRepoRequest, request: Request) -> JSONResp
 
 @app.get("/api/history")
 async def history_endpoint(
+    request: Request,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     q: str | None = Query(default=None, max_length=100),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
+    enforce_rate_limit(request)
     agg = db.query(
         func.count(OptimizationRun.id),
         func.coalesce(func.sum(OptimizationRun.tokens_saved), 0),
@@ -355,7 +359,8 @@ async def history_endpoint(
 
 
 @app.get("/api/history/{run_id}")
-async def get_run(run_id: int, db: Session = Depends(get_db)) -> JSONResponse:
+async def get_run(run_id: int, request: Request, db: Session = Depends(get_db)) -> JSONResponse:
+    enforce_rate_limit(request)
     run = db.get(OptimizationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -378,7 +383,13 @@ async def get_run(run_id: int, db: Session = Depends(get_db)) -> JSONResponse:
 
 
 @app.delete("/api/history/{run_id}")
-async def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict[str, int]:
+async def delete_run(run_id: int, request: Request, db: Session = Depends(get_db)) -> dict[str, int]:
+    admin_token = os.getenv("SIFT_ADMIN_TOKEN", "").strip()
+    if admin_token:
+        bearer = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        provided = request.headers.get("x-admin-token", "").strip() or bearer
+        if not provided or not hmac.compare_digest(provided, admin_token):
+            raise HTTPException(status_code=403, detail="Admin token required to delete runs.")
     run = db.get(OptimizationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -388,7 +399,8 @@ async def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict[str, in
 
 
 @app.get("/api/export")
-async def export_csv(db: Session = Depends(get_db)) -> StreamingResponse:
+async def export_csv(request: Request, db: Session = Depends(get_db)) -> StreamingResponse:
+    enforce_rate_limit(request)
     def row_stream():
         buf = io.StringIO()
         writer = csv.writer(buf)
