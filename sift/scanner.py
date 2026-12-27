@@ -290,7 +290,7 @@ async def scan_github_repo(
 
     sem = asyncio.Semaphore(4)
 
-    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=20, headers=headers, follow_redirects=False) as client:
         tree_resp = await client.get(
             f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
         )
