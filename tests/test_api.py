@@ -1,8 +1,17 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from sift.app import _rate_buckets, app, safe_csv_cell
 
-client = TestClient(app)
+client: TestClient
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _lifespan_client():
+    global client
+    with TestClient(app) as c:
+        client = c
+        yield
 
 
 def test_health_and_security_headers():
