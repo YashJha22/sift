@@ -1,3 +1,10 @@
+[project]
+name = "sift"
+version = "0.1.0"
+description = "LLM prompt and compute waste optimizer with constraint checks and SQLite audit log"
+readme = "README.md"
+requires-python = ">=3.11"
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
@@ -5,3 +12,6 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
