@@ -57,3 +57,11 @@ pip install -r requirements.txt
 uvicorn sift.app:app --reload --port 8000
 pytest
 ```
+
+```bash
+# Quick API smoke check
+curl -s http://localhost:8000/health
+curl -s -X POST http://localhost:8000/api/optimize \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Please kindly return ONLY valid JSON.","monthly_calls":100000}'
+```
