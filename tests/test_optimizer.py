@@ -165,3 +165,23 @@ def test_compute_annual_impact():
     assert impact["annual_kwh"] == 42.0
     assert impact["annual_co2_kg"] == 16.8
     assert impact["phone_charges"] == 3500.0
+
+
+def test_compute_savings_zero_inputs():
+    est = compute_savings(tokens_saved=0, monthly_calls=0, price_per_1m=2.50)
+    assert est.usd == 0.0
+    assert est.wh == 0.0
+    assert est.co2_g == 0.0
+
+
+def test_rule_based_compress_preserves_constraints_and_quotes():
+    prompt = (
+        'You are a helpful AI assistant. Please kindly return ONLY valid JSON '
+        'with key "status" and never invent fields.'
+    )
+    compressed, _, _ = rule_based_compress(prompt)
+    assert "ONLY" in compressed
+    assert "JSON" in compressed
+    assert '"status"' in compressed
+    assert "never invent fields" in compressed
+    assert "helpful ai assistant" not in compressed.lower()
