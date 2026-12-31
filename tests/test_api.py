@@ -228,3 +228,18 @@ def test_security_headers_and_api_no_store():
     cfg = client.get("/api/config")
     assert cfg.status_code == 200
     assert cfg.headers["cache-control"] == "no-store"
+
+
+def test_health_and_history_not_found_and_empty_prompt_validation():
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json().get("status") == "ok"
+
+    missing_get = client.get("/api/history/999999")
+    assert missing_get.status_code == 404
+
+    missing_del = client.delete("/api/history/999999")
+    assert missing_del.status_code == 404
+
+    bad_req = client.post("/api/optimize", json={"prompt": "   "})
+    assert bad_req.status_code == 422
